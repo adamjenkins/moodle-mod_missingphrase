@@ -39,7 +39,7 @@ class record_play extends player_api {
             'attemptid' => new external_value(PARAM_INT, 'Session id'),
             'slot' => new external_value(PARAM_INT, 'Slot, 0-based'),
             'role' => new external_value(PARAM_ALPHA, 'prompt, full or tile'),
-            'tilerowid' => new external_value(PARAM_INT, 'Tile row id (role tile)', VALUE_DEFAULT, 0),
+            'tile' => new external_value(PARAM_INT, 'Tile token (role tile)', VALUE_DEFAULT, 0),
         ]);
     }
 
@@ -49,17 +49,19 @@ class record_play extends player_api {
      * @param int $attemptid session id
      * @param int $slot slot
      * @param string $role recording role
-     * @param int $tilerowid tile row id
+     * @param int $tile tile token
      * @return array recorded
      */
-    public static function execute(int $attemptid, int $slot, string $role, int $tilerowid = 0): array {
+    public static function execute(int $attemptid, int $slot, string $role, int $tile = 0): array {
         $params = self::validate_parameters(
             self::execute_parameters(),
-            ['attemptid' => $attemptid, 'slot' => $slot, 'role' => $role, 'tilerowid' => $tilerowid]
+            ['attemptid' => $attemptid, 'slot' => $slot, 'role' => $role, 'tile' => $tile]
         );
         $session = self::load_own_session($params['attemptid']);
         try {
-            $recorded = $session->record_play((int) $params['slot'], (string) $params['role'], (int) $params['tilerowid']);
+            $slot = (int) $params['slot'];
+            $rows = $params['tile'] > 0 ? $session->tokens_to_rows($slot, ['t' => (int) $params['tile']]) : [];
+            $recorded = $session->record_play($slot, (string) $params['role'], (int) ($rows['t'] ?? 0));
         } catch (\Throwable $e) {
             $recorded = false;
         }

@@ -40,6 +40,8 @@ class session {
     const STATE_INPROGRESS = 'inprogress';
     /** @var string Finished. */
     const STATE_FINISHED = 'finished';
+    /** @var string Abandoned: left in progress too long and closed by the cleanup task; never graded. */
+    const STATE_ABANDONED = 'abandoned';
     /** @var string Lock type for submissions. */
     const LOCK_TYPE = 'mod_missingphrase_submit';
     /** @var string[] Recording roles counted by record_play(). */
@@ -130,18 +132,22 @@ class session {
     }
 
     /**
-     * Full attempts the user has started (in progress ones included).
+     * Full attempts the user has started (in progress and abandoned ones included). By default only assessed attempts:
+     * those started while the activity was graded (attempt.graded = 1). Attempts made while grading was off never count
+     * towards the attempt limit and never feed the grade.
      *
      * @param int $instanceid missingphrase id
      * @param int $userid user id
+     * @param bool $assessedonly count only assessed attempts
      * @return int
      */
-    public static function count_full_attempts(int $instanceid, int $userid): int {
+    public static function count_full_attempts(int $instanceid, int $userid, bool $assessedonly = true): int {
         global $DB;
-        return $DB->count_records(
-            'missingphrase_attempt',
-            ['missingphraseid' => $instanceid, 'userid' => $userid, 'sessiontype' => self::TYPE_FULL]
-        );
+        $conditions = ['missingphraseid' => $instanceid, 'userid' => $userid, 'sessiontype' => self::TYPE_FULL];
+        if ($assessedonly) {
+            $conditions['graded'] = 1;
+        }
+        return $DB->count_records('missingphrase_attempt', $conditions);
     }
 
     /**
@@ -219,57 +225,79 @@ class session {
      * @throws moodle_exception nomoreattempts, noquestions, nodifficult, revisionoff
      */
     public static function start(stdClass $instance, $cm, int $userid, int $type = self::TYPE_FULL, bool $forcenew = false): self {
+        // One start at a time per user and activity: a double click or two tabs cannot make two sessions in progress,
+        // exceed the attempt limit or reuse an attempt number.
+        $factory = \core\lock\lock_config::get_lock_factory(self::LOCK_TYPE);
+        $lock = $factory->get_lock('start_' . (int) $instance->id . '_' . $userid, 10);
+        if (!$lock) {
+            throw new moodle_exception('errorbusy', 'mod_missingphrase');
+        }
+        try {
+            return self::start_locked($instance, $cm, $userid, $type, $forcenew);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * start() while holding the start lock.
+     *
+     * @param stdClass $instance missingphrase record
+     * @param \cm_info|stdClass $cm course module
+     * @param int $userid user id
+     * @param int $type TYPE_*
+     * @param bool $forcenew start a new session even when one is in progress
+     * @return self
+     */
+    protected static function start_locked(stdClass $instance, $cm, int $userid, int $type, bool $forcenew): self {
         global $DB;
         $context = context_module::instance($cm->id);
         $current = self::get_inprogress($instance, $cm, $userid, $type);
         if ($current && !$forcenew) {
             return $current;
         }
-
-        if ($type === self::TYPE_REVISION) {
-            if (empty($instance->revisionpractice)) {
-                throw new moodle_exception('revisionoff', 'mod_missingphrase');
-            }
-            $source = self::get_latest_finished_full((int) $instance->id, $userid);
-            $wanted = $source ? self::get_difficult_questionids($source) : [];
-            $playable = questions::get_playable($context, (int) $instance->id);
-            $questionlist = [];
-            foreach ($wanted as $questionid) {
-                if (isset($playable[$questionid])) {
-                    $questionlist[] = $playable[$questionid];
-                }
-            }
-            if (!$questionlist) {
-                throw new moodle_exception('nodifficult', 'mod_missingphrase');
-            }
-            $sourceid = (int) $source->id;
-        } else {
-            $questionlist = array_values(questions::get_playable($context, (int) $instance->id));
-            if (!$questionlist) {
-                throw new moodle_exception('noquestions', 'mod_missingphrase');
-            }
-            $sourceid = 0;
-        }
-
-        if ($type === self::TYPE_FULL && !self::can_start_full($instance, $userid)) {
+        $graded = $type === self::TYPE_FULL && instance_settings::is_graded($instance);
+        if ($graded && !self::can_start_full($instance, $userid)) {
             throw new moodle_exception('nomoreattempts', 'mod_missingphrase');
         }
-        if ($current) {
-            (new self($current->record, $instance, $cm, $context))->finish();
-        }
 
-        if (!empty($instance->shufflequestions)) {
-            shuffle($questionlist);
-        }
+        // Build the layout and freeze the revisions BEFORE reading their tiles: a revision marked in use is never
+        // replaced again, so the frozen tile order can never point at deleted tile rows. A question saved at the same
+        // moment may have replaced a revision just before it was marked; such a slot is rebuilt (rarely more than once).
         $layout = [];
+        $sourceid = 0;
+        for ($try = 0; $try < 5; $try++) {
+            [$questionlist, $sourceid] = self::session_questions($instance, $context, $userid, $type);
+            $layout = [];
+            foreach ($questionlist as $question) {
+                $layout[] = ['questionid' => (int) $question->id, 'qrevid' => (int) $question->currentrevid];
+            }
+            questions::mark_in_use(array_column($layout, 'qrevid'));
+            [$in, $params] = $DB->get_in_or_equal(array_column($layout, 'qrevid'));
+            $frozen = $DB->count_records_select('missingphrase_qrev', "id $in AND inuse = 1", $params);
+            if ($frozen === count(array_unique(array_column($layout, 'qrevid')))) {
+                break;
+            }
+            $layout = [];
+        }
+        if (!$layout) {
+            throw new moodle_exception('errorbusy', 'mod_missingphrase');
+        }
+        if (!empty($instance->shufflequestions)) {
+            shuffle($layout);
+        }
         $tileorder = [];
-        foreach ($questionlist as $slot => $question) {
-            $layout[$slot] = ['questionid' => (int) $question->id, 'qrevid' => (int) $question->currentrevid];
-            $tileids = array_map('intval', array_keys(questions::get_tiles((int) $question->currentrevid)));
+        foreach ($layout as $slot => $item) {
+            $tileids = array_map('intval', array_keys(questions::get_tiles((int) $item['qrevid'])));
             if (!empty($instance->shuffletiles)) {
                 shuffle($tileids);
             }
             $tileorder[$slot] = $tileids;
+        }
+
+        if ($current) {
+            // A new session replaces the one in progress: finish that one first (with omissions).
+            (new self($current->record, $instance, $cm, $context))->finish();
         }
 
         $now = time();
@@ -277,9 +305,10 @@ class session {
             'missingphraseid' => $instance->id,
             'userid' => $userid,
             'sessiontype' => $type,
-            'attemptnum' => $DB->count_records(
-                'missingphrase_attempt',
-                ['missingphraseid' => $instance->id, 'userid' => $userid, 'sessiontype' => $type]
+            'attemptnum' => (int) $DB->get_field_sql(
+                'SELECT MAX(attemptnum) FROM {missingphrase_attempt}
+                  WHERE missingphraseid = ? AND userid = ? AND sessiontype = ?',
+                [$instance->id, $userid, $type]
             ) + 1,
             'state' => self::STATE_INPROGRESS,
             'sourceattemptid' => $sourceid,
@@ -288,7 +317,7 @@ class session {
             'skipped' => json_encode([]),
             'currentslot' => 0,
             'scoring' => (int) $instance->scoring,
-            'graded' => ($type === self::TYPE_FULL && instance_settings::is_graded($instance)) ? 1 : 0,
+            'graded' => $graded ? 1 : 0,
             'sumearned' => 0,
             'sumweight' => 0,
             'submitted' => 0,
@@ -298,7 +327,6 @@ class session {
             'timemodified' => $now,
         ];
         $record->id = $DB->insert_record('missingphrase_attempt', $record);
-        questions::mark_in_use(array_column($layout, 'qrevid'));
 
         \mod_missingphrase\event\session_started::create([
             'objectid' => $record->id,
@@ -308,6 +336,45 @@ class session {
         ])->trigger();
 
         return new self($record, $instance, $cm, $context);
+    }
+
+    /**
+     * The questions of a new session, in authored order.
+     *
+     * Full: every playable question. Revision: the questions not fully correct in the latest finished full attempt,
+     * in their current playable revision.
+     *
+     * @param stdClass $instance missingphrase record
+     * @param context_module $context module context
+     * @param int $userid user id
+     * @param int $type TYPE_*
+     * @return array [question records (with currentrevid), source attempt id (revision) or 0]
+     * @throws moodle_exception noquestions, nodifficult, revisionoff
+     */
+    protected static function session_questions(stdClass $instance, context_module $context, int $userid, int $type): array {
+        if ($type === self::TYPE_REVISION) {
+            if (empty($instance->revisionpractice)) {
+                throw new moodle_exception('revisionoff', 'mod_missingphrase');
+            }
+            $source = self::get_latest_finished_full((int) $instance->id, $userid);
+            $wanted = $source ? self::get_difficult_questionids($source) : [];
+            $playable = questions::get_playable($context, (int) $instance->id);
+            $list = [];
+            foreach ($wanted as $questionid) {
+                if (isset($playable[$questionid])) {
+                    $list[] = $playable[$questionid];
+                }
+            }
+            if (!$list) {
+                throw new moodle_exception('nodifficult', 'mod_missingphrase');
+            }
+            return [$list, (int) $source->id];
+        }
+        $list = array_values(questions::get_playable($context, (int) $instance->id));
+        if (!$list) {
+            throw new moodle_exception('noquestions', 'mod_missingphrase');
+        }
+        return [$list, 0];
     }
 
     // Accessors.
@@ -381,7 +448,8 @@ class session {
      * @return bool
      */
     public function is_finished(): bool {
-        return $this->record->state === self::STATE_FINISHED;
+        // Closed: finished, or abandoned by the cleanup task. Either way nothing more can be answered.
+        return $this->record->state !== self::STATE_INPROGRESS;
     }
 
     /**
@@ -563,7 +631,8 @@ class session {
      *
      * @param int $slot 0-based slot
      * @param array $answer gapid => tile row id, every gap filled
-     * @param string $requestkey client idempotency key (stored for diagnosis)
+     * @param string $requestkey client request id, stored for diagnosis only: idempotency comes from the unique
+     *     (attemptid, slot) key and the session lock, so any repeat for a submitted slot returns the stored result
      * @return array [slot, repeated, feedback (questions::feedback_data), finished, nextslot (int|null), summary
      *     (array|null)]
      * @throws moodle_exception attemptfinished, notcurrentslot, errorincomplete, errorbadanswer, errorbusy
@@ -661,7 +730,7 @@ class session {
             ])->trigger();
 
             if ($this->get_position() >= $this->count_slots()) {
-                $this->finish();
+                $this->finish_safely();
             }
             return $this->result_for($slot, $response, false);
         } finally {
@@ -704,11 +773,10 @@ class session {
                 'currentslot' => $this->record->currentslot,
                 'timemodified' => time(),
             ]);
-            $finished = false;
             if ($this->get_position() >= $this->count_slots()) {
-                $this->finish();
-                $finished = true;
+                $this->finish_safely();
             }
+            $finished = $this->is_finished();
             return [
                 'finished' => $finished,
                 'nextslot' => $finished ? null : $this->get_position(),
@@ -755,57 +823,170 @@ class session {
         $qrev = questions::get_revision((int) $response->qrevid);
         $mapping = array_map('strval', questions::decode($response->answer));
         $evaluation = questions::evaluate($qrev, $mapping, (int) $this->record->scoring);
-        return questions::feedback_data($this->context, $this->instance, $qrev, $mapping, $evaluation);
+        return questions::feedback_data(
+            $this->context,
+            $this->instance,
+            $qrev,
+            $mapping,
+            $evaluation,
+            $this->get_tileorder($slot)
+        );
     }
 
     /**
-     * Finish the session (idempotent): freeze totals, push the grade (graded full attempts), update completion.
+     * Finish the session (idempotent): freeze totals, push the grade (assessed full attempts), update completion.
+     *
+     * Runs under the session's lock (the one submit() and skip() hold), so it never counts while a submission is
+     * being stored, and in one transaction with the grade and completion push: if any of it fails, the session stays
+     * in progress and the next get_state(), get_summary() or finish() finishes it.
      *
      * @return array get_summary()
      */
     public function finish(): array {
+        $factory = \core\lock\lock_config::get_lock_factory(self::LOCK_TYPE);
+        $lock = $factory->get_lock('attempt_' . $this->record->id, 10);
+        if (!$lock) {
+            throw new moodle_exception('errorbusy', 'mod_missingphrase');
+        }
+        try {
+            $this->finish_locked();
+        } finally {
+            $lock->release();
+        }
+        return $this->get_summary();
+    }
+
+    /**
+     * finish_locked() for callers that already answered the learner (submit, skip): a failure is reported to the
+     * developer and left for the next get_state() to retry, instead of failing a submission that is already stored.
+     *
+     * @return void
+     */
+    protected function finish_safely(): void {
+        try {
+            $this->finish_locked();
+        } catch (\Throwable $e) {
+            debugging('mod_missingphrase: finishing session ' . $this->record->id . ' failed and will be retried: '
+                . $e->getMessage(), DEBUG_DEVELOPER);
+            $this->reload();
+        }
+    }
+
+    /**
+     * Finish while holding the session's lock.
+     *
+     * @return void
+     */
+    protected function finish_locked(): void {
         global $DB, $CFG;
         $this->reload();
         if ($this->is_finished()) {
-            return $this->get_summary();
+            return;
         }
         $layout = $this->get_layout();
         $sumweight = 0.0;
+        $sumearned = 0.0;
         foreach ($layout as $item) {
             $qrev = questions::get_revision((int) $item['qrevid'], IGNORE_MISSING);
             $sumweight += $qrev ? (float) $qrev->weight : 0.0;
         }
-        $submitted = $DB->count_records('missingphrase_response', ['attemptid' => $this->record->id]);
-        $now = time();
-        $update = (object) [
-            'id' => $this->record->id,
-            'state' => self::STATE_FINISHED,
-            'sumweight' => $sumweight,
-            'submitted' => $submitted,
-            'omitted' => max(0, count($layout) - $submitted),
-            'currentslot' => count($layout),
-            'timefinish' => $now,
-            'timemodified' => $now,
-        ];
-        $DB->update_record('missingphrase_attempt', $update);
-        $DB->delete_records('missingphrase_draft', ['attemptid' => $this->record->id]);
-        $this->reload();
-
-        \mod_missingphrase\event\session_finished::create([
-            'objectid' => $this->record->id,
-            'context' => $this->context,
-            'relateduserid' => $this->record->userid,
-            'other' => ['missingphraseid' => (int) $this->instance->id, 'sessiontype' => $this->get_type()],
-        ])->trigger();
-
-        if ($this->get_type() === self::TYPE_FULL) {
-            require_once($CFG->dirroot . '/mod/missingphrase/lib.php');
-            if (instance_settings::is_graded($this->instance)) {
-                missingphrase_update_grades($this->instance, $this->get_userid());
-            }
-            self::update_completion($this->instance, $this->cm, $this->get_userid());
+        $responses = $DB->get_records('missingphrase_response', ['attemptid' => $this->record->id], '', 'id, earned');
+        foreach ($responses as $response) {
+            $sumearned += (float) $response->earned;
         }
-        return $this->get_summary();
+        $submitted = count($responses);
+        $now = time();
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            $DB->update_record('missingphrase_attempt', (object) [
+                'id' => $this->record->id,
+                'state' => self::STATE_FINISHED,
+                'sumearned' => $sumearned,
+                'sumweight' => $sumweight,
+                'submitted' => $submitted,
+                'omitted' => max(0, count($layout) - $submitted),
+                'currentslot' => count($layout),
+                'timefinish' => $now,
+                'timemodified' => $now,
+            ]);
+            $DB->delete_records('missingphrase_draft', ['attemptid' => $this->record->id]);
+            $this->reload();
+            if ($this->get_type() === self::TYPE_FULL) {
+                require_once($CFG->dirroot . '/mod/missingphrase/lib.php');
+                if (!empty($this->record->graded) && instance_settings::is_graded($this->instance)) {
+                    missingphrase_update_grades($this->instance, $this->get_userid());
+                }
+                self::update_completion($this->instance, $this->cm, $this->get_userid());
+            }
+            \mod_missingphrase\event\session_finished::create([
+                'objectid' => $this->record->id,
+                'context' => $this->context,
+                'relateduserid' => $this->record->userid,
+                'other' => ['missingphraseid' => (int) $this->instance->id, 'sessiontype' => $this->get_type()],
+            ])->trigger();
+            $transaction->allow_commit();
+        } catch (\Throwable $e) {
+            // Nothing of the finish is kept: the session stays in progress for the next attempt to finish it.
+            $this->record->state = self::STATE_INPROGRESS;
+            $transaction->rollback($e);
+        }
+    }
+
+    /**
+     * Close the sessions left in progress since before a time: they become abandoned (answers kept for reports,
+     * totals frozen, drafts dropped, never graded, no completion).
+     *
+     * @param int $before timemodified cut-off
+     * @return int sessions abandoned
+     */
+    public static function abandon_stale(int $before): int {
+        global $DB;
+        $stale = $DB->get_records_select(
+            'missingphrase_attempt',
+            'state = ? AND timemodified < ?',
+            [self::STATE_INPROGRESS, $before],
+            'id ASC',
+            'id'
+        );
+        $factory = \core\lock\lock_config::get_lock_factory(self::LOCK_TYPE);
+        $count = 0;
+        foreach (array_keys($stale) as $attemptid) {
+            $lock = $factory->get_lock('attempt_' . $attemptid, 1);
+            if (!$lock) {
+                continue;
+            }
+            try {
+                $record = $DB->get_record('missingphrase_attempt', ['id' => $attemptid]);
+                if (!$record || $record->state !== self::STATE_INPROGRESS || (int) $record->timemodified >= $before) {
+                    continue;
+                }
+                $layout = questions::decode($record->layout);
+                $responses = $DB->get_records('missingphrase_response', ['attemptid' => $attemptid], '', 'id, earned');
+                $sumweight = 0.0;
+                foreach ($layout as $item) {
+                    $qrev = questions::get_revision((int) $item['qrevid'], IGNORE_MISSING);
+                    $sumweight += $qrev ? (float) $qrev->weight : 0.0;
+                }
+                $now = time();
+                $transaction = $DB->start_delegated_transaction();
+                $DB->update_record('missingphrase_attempt', (object) [
+                    'id' => $attemptid,
+                    'state' => self::STATE_ABANDONED,
+                    'sumearned' => array_sum(array_map(fn($r) => (float) $r->earned, $responses)),
+                    'sumweight' => $sumweight,
+                    'submitted' => count($responses),
+                    'omitted' => max(0, count($layout) - count($responses)),
+                    'timefinish' => $now,
+                    'timemodified' => $now,
+                ]);
+                $DB->delete_records('missingphrase_draft', ['attemptid' => $attemptid]);
+                $transaction->allow_commit();
+                $count++;
+            } finally {
+                $lock->release();
+            }
+        }
+        return $count;
     }
 
     /**
@@ -850,6 +1031,10 @@ class session {
      *     (submitted|skipped|current|pending), fullycorrect (bool, submitted only)]]
      */
     public function get_state(): array {
+        if (!$this->is_finished() && $this->get_position() >= $this->count_slots()) {
+            // Every slot is answered but finishing failed earlier: finish now.
+            $this->finish();
+        }
         $responses = $this->get_responses();
         $skipped = $this->get_skipped();
         $position = $this->get_position();
@@ -894,15 +1079,38 @@ class session {
         $qrev = $this->get_slot_revision($slot);
         $response = $this->get_response($slot);
         $draft = $response ? null : $this->get_draft($slot);
+        $order = $this->get_tileorder($slot);
         return [
             'slot' => $slot,
             'number' => $slot + 1,
-            'question' => questions::learner_data($this->context, $this->instance, $qrev, $this->get_tileorder($slot)),
+            'question' => questions::learner_data($this->context, $this->instance, $qrev, $order, $this->get_id(), $slot),
             'submitted' => (bool) $response,
             'feedback' => $response ? $this->get_feedback($slot, $response) : null,
-            'draft' => $draft['answer'] ?? [],
+            'draft' => questions::rows_to_tokens((int) $qrev->id, $order, $draft['answer'] ?? []),
             'draftrev' => $draft['draftrev'] ?? 0,
         ];
+    }
+
+    /**
+     * Browser tile tokens of a slot to tile row ids (see questions::tokens_to_rows()).
+     *
+     * @param int $slot slot
+     * @param array $answer gapid => token
+     * @return array gapid => tile row id
+     */
+    public function tokens_to_rows(int $slot, array $answer): array {
+        return questions::tokens_to_rows((int) $this->get_slot_revision($slot)->id, $this->get_tileorder($slot), $answer);
+    }
+
+    /**
+     * Tile row ids of a slot to browser tile tokens (see questions::rows_to_tokens()).
+     *
+     * @param int $slot slot
+     * @param array $answer gapid => tile row id
+     * @return array gapid => token
+     */
+    public function rows_to_tokens(int $slot, array $answer): array {
+        return questions::rows_to_tokens((int) $this->get_slot_revision($slot)->id, $this->get_tileorder($slot), $answer);
     }
 
     /**
@@ -941,8 +1149,9 @@ class session {
         }
         $total = count($items);
         $submitted = count($responses);
-        $graded = $this->get_type() === self::TYPE_FULL && instance_settings::is_graded($this->instance);
-        $finished = $this->is_finished();
+        $graded = $this->get_type() === self::TYPE_FULL && !empty($this->record->graded)
+            && instance_settings::is_graded($this->instance);
+        $finished = $this->record->state === self::STATE_FINISHED;
         $userid = $this->get_userid();
         $hasdifficult = $finished && $this->get_type() === self::TYPE_FULL
             && $fully < $total && !empty($this->instance->revisionpractice);
@@ -1004,20 +1213,30 @@ class session {
         if ($tileid !== null) {
             $conditions['tileid'] = $tileid;
         }
-        $now = time();
-        $existing = $DB->get_record_select('missingphrase_play', $select, $conditions);
-        if ($existing) {
-            $DB->execute(
-                'UPDATE {missingphrase_play} SET plays = plays + 1, timelast = ? WHERE id = ?',
-                [$now, $existing->id]
-            );
-        } else {
-            $DB->insert_record('missingphrase_play', (object) array_merge($conditions, [
-                'tileid' => $tileid,
-                'plays' => 1,
-                'timefirst' => $now,
-                'timelast' => $now,
-            ]));
+        // One counter row per recording: a short lock keeps two simultaneous first plays from inserting two rows.
+        // Telemetry is best effort, so a busy lock drops the count instead of waiting.
+        $lock = \core\lock\lock_config::get_lock_factory(self::LOCK_TYPE)->get_lock('play_' . $this->record->id, 2);
+        if (!$lock) {
+            return false;
+        }
+        try {
+            $now = time();
+            $existing = $DB->get_record_select('missingphrase_play', $select, $conditions);
+            if ($existing) {
+                $DB->execute(
+                    'UPDATE {missingphrase_play} SET plays = plays + 1, timelast = ? WHERE id = ?',
+                    [$now, $existing->id]
+                );
+            } else {
+                $DB->insert_record('missingphrase_play', (object) array_merge($conditions, [
+                    'tileid' => $tileid,
+                    'plays' => 1,
+                    'timefirst' => $now,
+                    'timelast' => $now,
+                ]));
+            }
+        } finally {
+            $lock->release();
         }
         return true;
     }
@@ -1035,7 +1254,8 @@ class session {
     // Grades and completion.
 
     /**
-     * Grades from finished full attempts, aggregated by the activity's method. Revision sessions never count.
+     * Grades from finished assessed full attempts (started while the activity was graded), aggregated by the
+     * activity's method. Revision sessions, ungraded and abandoned attempts never count.
      *
      * @param stdClass $instance missingphrase record
      * @param int $userid one user, or 0 for all
@@ -1047,6 +1267,7 @@ class session {
             'missingphraseid' => $instance->id,
             'sessiontype' => self::TYPE_FULL,
             'state' => self::STATE_FINISHED,
+            'graded' => 1,
         ];
         if ($userid) {
             $conditions['userid'] = $userid;

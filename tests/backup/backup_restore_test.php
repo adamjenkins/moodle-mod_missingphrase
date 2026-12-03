@@ -403,7 +403,7 @@ final class backup_restore_test extends \advanced_testcase {
         $resumed = session::get_inprogress($restored, $cm, (int) $this->student->id);
         $this->assertSame((int) $new[1]->id, $resumed->get_id());
         $this->assertSame(1, $resumed->get_position());
-        $this->assertSame(json_decode($newdraft->answer, true), $resumed->get_slot_data(1)['draft']);
+        $this->assertSame(json_decode($newdraft->answer, true), $resumed->tokens_to_rows(1, $resumed->get_slot_data(1)['draft']));
         $result = $resumed->submit(1, $this->correct_answer($resumed, 1));
         $this->assertTrue($result['feedback']['fullycorrect']);
 
@@ -462,6 +462,18 @@ final class backup_restore_test extends \advanced_testcase {
         $this->assertSame(
             [0],
             array_map('intval', $DB->get_fieldset_select('missingphrase_response', 'slot', 'attemptid = ?', [$copy->id]))
+        );
+        // Its totals are recounted from what was restored, not copied from the backup.
+        $earned = $DB->get_fieldset_select('missingphrase_response', 'earned', 'attemptid = ?', [$copy->id]);
+        $this->assertSame(1, (int) $copy->submitted);
+        $this->assertSame(0, (int) $copy->omitted);
+        $this->assertSame(1, (int) $copy->currentslot);
+        $this->assertEqualsWithDelta(array_sum(array_map('floatval', $earned)), (float) $copy->sumearned, 1e-6);
+        $qrevid = (int) json_decode($copy->layout, true)[0]['qrevid'];
+        $this->assertEqualsWithDelta(
+            (float) $DB->get_field('missingphrase_qrev', 'weight', ['id' => $qrevid]),
+            (float) $copy->sumweight,
+            1e-6
         );
     }
 }

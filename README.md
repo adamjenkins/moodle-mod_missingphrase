@@ -8,22 +8,35 @@ the complete sentence.
 
 - **Single-gap and multi-gap questions.** `Ka haere au ki te {g1} ānaianei.` with the tiles
   *hongi* and *toa*, or `Ka {g1} au {g2} te {g3} ānaianei.` with *toa*, *haere* and *ki*. A
-  word needed twice is given as two tiles with the same text.
+  word needed twice is given as two tiles with the same text and the same recording; such
+  tiles are accepted in place of each other. Tiles that only look the same (another recording)
+  are different tiles, and the editor warns when two tiles share a text.
 - **No drag and drop.** Tapping a tile fills the next empty gap (or the gap the learner chose)
   and plays the tile's recording; a separate speaker button plays it without changing the
   sentence. It works with a keyboard, a mouse or a touch screen.
 - **Answers are checked on the server.** The correct answer is never sent to the browser
-  before submission. A repeated or retried submission returns the result already recorded.
+  before submission, and tiles are identified to the browser only by their position in the
+  learner's shuffled order. Each question takes one answer per session: a repeated or retried
+  submission for the same question returns the result already recorded (one stored response per
+  session and question, written under a lock; the client's request key is kept only for
+  diagnosis).
 - **Alternative accepted answers.** A question can accept more than one complete answer, each
   optionally with its own complete recording.
 - **Optional grading.** Off by default. When on: whole-sentence scoring (all gaps right or
   nothing) or partial credit per gap, question weights, an attempt limit and the grading method
-  (highest, first, latest or mean of the completed full attempts).
+  (highest, first, latest or mean of the completed full attempts). Only attempts started while
+  grading is on are assessed: practice made while it was off never counts towards the limit or
+  the grade.
 - **Completion** when every question has been submitted in one full session, right or wrong.
 - **Practise difficult sentences.** After a full attempt, learners can revise the questions
   they did not get fully right. Revision sessions are never graded.
 - **Question history.** Once learners have used a question, editing it creates a new version;
   sessions already started keep the version they began with, and reports stay accurate.
+- **Teachers preview.** People who manage the questions open a preview instead of a session, so
+  no answers, grade or completion are stored for them.
+- **Idle sessions are closed.** A daily task marks sessions left in progress for longer than a
+  site setting (30 days by default) as abandoned: their answers stay in the reports, they are
+  never graded, and their unsent drafts are deleted.
 - **Bulk import and export** as a ZIP of CSV files and recordings (see below).
 - **Reports** for teachers: overview, questions, gaps and tiles chosen, learners, with CSV
   download (optionally anonymised).
@@ -43,7 +56,8 @@ later), then visit *Site administration > Notifications* to finish the installat
 Site administrators set the defaults for new activities under *Site administration > Plugins >
 Activity modules > Missing Phrase*: scoring rule, grading method, attempt limit, feedback pause
 and when the hint is shown; the limits on gaps and tiles per question and on imports (questions,
-files and ZIP sizes); and an optional site mascot picture.
+files and ZIP sizes); after how many idle days a session is closed; and an optional site mascot
+picture.
 
 In each activity, teachers choose question and tile shuffling, autoplay of the recordings,
 automatic progression after the feedback, whether learners may skip questions, the hint,
@@ -55,7 +69,7 @@ grading, the attempt limit, revision practice, the learner summary and the masco
 |---|---|---|
 | `mod/missingphrase:addinstance` | Teacher, Manager | Adding the activity to a course |
 | `mod/missingphrase:view` | Guest, Student, Non-editing teacher, Teacher, Manager | Opening the activity |
-| `mod/missingphrase:attempt` | Student | Answering questions |
+| `mod/missingphrase:attempt` | Student | Answering questions (not for those who can manage the questions: they preview) |
 | `mod/missingphrase:managequestions` | Teacher, Manager | Writing, importing and exporting questions |
 | `mod/missingphrase:viewreports` | Non-editing teacher, Teacher, Manager | Seeing the reports |
 | `mod/missingphrase:exportreports` | Non-editing teacher, Teacher, Manager | Downloading the reports |
@@ -133,7 +147,8 @@ records which teacher wrote each version of a question. Grades go to the Moodle 
 No microphone, camera or speech recording is used.
 
 The plugin implements Moodle's Privacy API: this data is included in data exports and removed
-by data deletion requests. A course reset can delete all sessions while keeping the questions,
+by data deletion requests. A course reset can delete all sessions while keeping the current
+questions (older versions and archived questions, kept only for the deleted sessions, go too),
 and a course backup includes learner data only when user data is selected.
 
 ## Licence

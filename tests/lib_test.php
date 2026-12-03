@@ -176,13 +176,20 @@ final class lib_test extends \advanced_testcase {
         $exists = fn() => $DB->record_exists('grade_items', ['itemmodule' => 'missingphrase', 'iteminstance' => $instance->id]);
         $this->assertFalse($exists());
 
-        // Turning grading on creates the item and pushes the finished attempt's grade.
+        // Turning grading on creates the item. The attempt made while ungraded is not assessed, so it gives no grade.
         $data = clone $instance;
         $data->instance = $instance->id;
         $data->coursemodule = $cm->id;
         $data->grade = 10;
         $this->assertTrue(missingphrase_update_instance($data));
         $this->assertTrue($exists());
+        $grades = grade_get_grades($course->id, 'mod', 'missingphrase', $instance->id, $student->id);
+        $this->assertNull($grades->items[0]->grades[$student->id]->grade);
+
+        // An attempt made now is assessed and graded.
+        $instance = $DB->get_record('missingphrase', ['id' => $instance->id]);
+        $this->modgen()->create_session(['missingphraseid' => $instance->id, 'userid' => $student->id,
+            'answers' => ['001' => 'correct', '002' => 'g1:toa|g2:ki|g3:haere']]);
         $grades = grade_get_grades($course->id, 'mod', 'missingphrase', $instance->id, $student->id);
         $this->assertEqualsWithDelta(5.0, (float) $grades->items[0]->grades[$student->id]->grade, 0.001);
 
@@ -244,6 +251,51 @@ final class lib_test extends \advanced_testcase {
         $this->add_learner_data($instance, $student);
         $this->assertSame([], missingphrase_reset_userdata((object) ['courseid' => $course->id]));
         $this->assertSame(2, $DB->count_records('missingphrase_attempt', ['missingphraseid' => $instance->id]));
+    }
+
+    /**
+     * Reset also drops what only learner history kept: superseded revisions, archived questions, their files, and the
+     * in-use mark of the current revisions (so the next save replaces the revision again).
+     *
+     * @return void
+     */
+    public function test_reset_prunes_question_history(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$course, $instance, , $context, $student] = $this->setup_activity();
+        $this->add_learner_data($instance, $student);
+        $q1 = questions::get_question_by_qid((int) $instance->id, '001');
+        $q2 = questions::get_question_by_qid((int) $instance->id, '002');
+        $oldrev = (int) $q1->currentrevid;
+        $spec = questions::get_spec($context, $q1, questions::get_revision($oldrev));
+        $spec->title = 'Edited after use';
+        questions::save($context, $instance, $spec, (int) $q1->id);
+        $q1 = questions::get_question((int) $q1->id);
+        $this->assertNotSame($oldrev, (int) $q1->currentrevid);
+        questions::delete($context, (int) $q2->id);
+        $this->assertSame(questions::STATUS_ARCHIVED, (int) questions::get_question((int) $q2->id)->status);
+
+        missingphrase_reset_userdata((object) ['courseid' => $course->id, 'reset_missingphrase_attempts' => 1]);
+
+        $this->assertFalse($DB->record_exists('missingphrase_qrev', ['id' => $oldrev]));
+        $this->assertSame(0, $DB->count_records('missingphrase_tile', ['qrevid' => $oldrev]));
+        $this->assertFalse($DB->record_exists('missingphrase_question', ['id' => $q2->id]));
+        $this->assertSame(1, $DB->count_records('missingphrase_question', ['missingphraseid' => $instance->id]));
+        $this->assertSame(0, (int) $DB->get_field('missingphrase_qrev', 'inuse', ['id' => $q1->currentrevid]));
+        $this->assertSame('Edited after use', questions::get_revision((int) $q1->currentrevid)->title);
+        // Only the files of the remaining revision are left.
+        $qrevids = $DB->get_fieldset_select('missingphrase_qrev', 'id', 'questionid = ?', [$q1->id]);
+        $tileids = $DB->get_fieldset_select('missingphrase_tile', 'id', 'qrevid = ?', [$q1->currentrevid]);
+        foreach (
+            $DB->get_records_select('files', "contextid = ? AND component = 'mod_missingphrase' AND filename <> '.'
+                AND filearea IN ('prompt', 'full', 'tile', 'altfull')", [$context->id]) as $file
+        ) {
+            $owners = $file->filearea === 'tile' ? $tileids : ($file->filearea === 'altfull' ? null : $qrevids);
+            if ($owners !== null) {
+                $this->assertContains((string) $file->itemid, array_map('strval', $owners), $file->filearea);
+            }
+        }
+        $this->assertCount(1, questions::get_playable($context, (int) $instance->id));
     }
 
     /**

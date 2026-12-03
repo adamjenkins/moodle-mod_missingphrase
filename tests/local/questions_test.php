@@ -158,7 +158,7 @@ final class questions_test extends \advanced_testcase {
         }
     }
 
-    public function test_save_creates_revision_one_and_edits_in_place_until_used(): void {
+    public function test_save_replaces_the_unused_revision_and_keeps_used_ones(): void {
         global $DB;
         $this->resetAfterTest();
         [$instance, $context] = $this->setup_activity();
@@ -169,13 +169,18 @@ final class questions_test extends \advanced_testcase {
         $this->assertSame(1, (int) $rev->revnum);
         $this->assertSame('Ka haere au ki te toa ānaianei.', questions::model_sentence($rev));
 
-        // Not used yet: the same revision changes.
+        // Not used yet: the revision is replaced (same revision number, new row; the old row and its files go).
         $spec = $this->spec();
         $spec->sentence = 'Kei te {g1} ahau.';
         questions::save($context, $instance, $spec, $id);
         $this->assertSame(1, $DB->count_records('missingphrase_qrev', ['questionid' => $id]));
-        $this->assertSame((int) $rev->id, (int) questions::get_question($id)->currentrevid);
-        $this->assertSame('Kei te {g1} ahau.', questions::get_revision((int) $rev->id)->sentence);
+        $rev = questions::get_revision((int) questions::get_question($id)->currentrevid);
+        $this->assertSame(1, (int) $rev->revnum);
+        $this->assertSame('Kei te {g1} ahau.', $rev->sentence);
+        $this->assertNotNull(media::get_file($context, media::AREA_PROMPT, (int) $rev->id));
+        $this->assertCount(2, questions::get_tiles((int) $rev->id));
+        $this->assertSame(0, $DB->count_records_select('files', "component = 'mod_missingphrase' AND filearea = 'prompt'
+            AND itemid NOT IN (SELECT id FROM {missingphrase_qrev}) AND filename <> '.'"));
 
         // Used: a new revision, the old one is kept unchanged.
         questions::mark_in_use([(int) $rev->id]);
@@ -189,6 +194,22 @@ final class questions_test extends \advanced_testcase {
         $this->assertSame((int) $revisions[1]->id, (int) questions::get_question($id)->currentrevid);
         // The old revision keeps its files.
         $this->assertNotNull(media::get_file($context, media::AREA_PROMPT, (int) $revisions[0]->id));
+    }
+
+    /**
+     * Repeated tile texts are found for the manual-authoring warning.
+     *
+     * @return void
+     */
+    public function test_duplicate_labels(): void {
+        $spec = (object) ['tiles' => [
+            (object) ['tileid' => 'a', 'label' => 'ki'],
+            (object) ['tileid' => 'b', 'label' => 'toa'],
+            (object) ['tileid' => 'c', 'label' => ' ki '],
+            (object) ['tileid' => 'd', 'label' => ''],
+            (object) ['tileid' => 'e', 'label' => ''],
+        ]];
+        $this->assertSame(['ki'], questions::duplicate_labels($spec));
     }
 
     public function test_save_refuses_a_taken_or_bad_qid(): void {

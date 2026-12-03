@@ -168,4 +168,12 @@ if ($ADMIN->fulltree) {
         PARAM_INT,
         12
     ));
+    $settings->add(new admin_setting_configtext(
+        'mod_missingphrase/sessionexpirydays',
+        new lang_string('sessionexpirydays', 'mod_missingphrase'),
+        new lang_string('sessionexpirydays_desc', 'mod_missingphrase'),
+        30,
+        PARAM_INT,
+        4
+    ));
 }

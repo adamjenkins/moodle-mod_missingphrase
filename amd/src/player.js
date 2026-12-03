@@ -35,6 +35,13 @@ import AudioManager from 'mod_missingphrase/player_audio';
 
 const COMPONENT = 'mod_missingphrase';
 
+/**
+ * Whether the browser asks pages to save data (Save-Data / data saver): then nothing is prefetched.
+ *
+ * @returns {boolean}
+ */
+const saveData = () => Boolean(navigator.connection && navigator.connection.saveData);
+
 /** @var {number} Delay before a changed draft is saved (ms). */
 const DRAFT_DELAY = 700;
 
@@ -526,7 +533,8 @@ class Player {
     }
 
     /**
-     * Preload the question's recordings (sentence first), then the next question's.
+     * Preload the question's recordings (sentence first), then the next question's (not when the browser asks to save
+     * data).
      *
      * @param {Object} q question state
      */
@@ -536,7 +544,7 @@ class Player {
             urls.unshift(q.feedback.fullurl);
         }
         let keep = [];
-        if (this.state && !this.state.finished) {
+        if (this.state && !this.state.finished && !saveData()) {
             const next = this.slots.get(this.state.position);
             if (next && next.slot !== q.slot) {
                 keep = [next.question.prompturl].concat(next.question.tiles.map((tile) => tile.audiourl));
@@ -1379,7 +1387,7 @@ class Player {
         if (this.preview || !this.attemptid) {
             return;
         }
-        call('mod_missingphrase_record_play', {attemptid: this.attemptid, slot: q.slot, role, tilerowid: tileid})
+        call('mod_missingphrase_record_play', {attemptid: this.attemptid, slot: q.slot, role, tile: tileid})
             .catch(() => null);
     }
 

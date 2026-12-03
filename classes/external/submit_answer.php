@@ -54,7 +54,8 @@ class submit_answer extends player_api {
      * @param int $attemptid session id
      * @param int $slot slot
      * @param string $answer JSON answer
-     * @param string $requestkey idempotency key
+     * @param string $requestkey client request id, stored for diagnosis only (a repeat is recognised by the slot: one
+     *     response per attempt and slot, under the session lock)
      * @return array session::submit() result plus state and nextslotdata (the next question, for preloading)
      */
     public static function execute(int $attemptid, int $slot, string $answer, string $requestkey = ''): array {
@@ -63,7 +64,7 @@ class submit_answer extends player_api {
             ['attemptid' => $attemptid, 'slot' => $slot, 'answer' => $answer, 'requestkey' => $requestkey]
         );
         $session = self::load_own_session($params['attemptid']);
-        $mapping = self::decode_answer($params['answer']);
+        $mapping = $session->tokens_to_rows((int) $params['slot'], self::decode_answer($params['answer']));
         $result = $session->submit((int) $params['slot'], $mapping, (string) $params['requestkey']);
         $session = \mod_missingphrase\local\session::get($session->get_id());
         return [

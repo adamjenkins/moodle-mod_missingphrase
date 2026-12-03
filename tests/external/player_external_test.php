@@ -21,7 +21,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
  * The player's external functions: start and resume, ownership, capabilities, idempotent submission, drafts,
- * slot access, skipping, play counts, the summary and the teacher preview.
+ * slot access, skipping, play counts, the summary, tile tokens and the teacher preview.
  *
  * @package    mod_missingphrase
  * @category   test
@@ -87,7 +87,7 @@ final class player_external_test extends \advanced_testcase {
      *
      * @param int $attemptid session id
      * @param int $slot slot
-     * @param array $answer gapid => tile row id
+     * @param array $answer gapid => tile token
      * @param string $key request key
      * @return array cleaned result
      */
@@ -96,6 +96,17 @@ final class player_external_test extends \advanced_testcase {
             submit_answer::execute_returns(),
             submit_answer::execute($attemptid, $slot, json_encode($answer), $key)
         );
+    }
+
+    /**
+     * The browser token of a tile in an unshuffled session or a preview: its 1-based authored position.
+     *
+     * @param \stdClass $question generated question (tiles in authored order)
+     * @param string $tileid stable tile id
+     * @return int
+     */
+    private function tok(\stdClass $question, string $tileid): int {
+        return array_search($tileid, array_map('strval', array_keys($question->tiles)), true) + 1;
     }
 
     /**
@@ -139,7 +150,7 @@ final class player_external_test extends \advanced_testcase {
         $other = $this->getDataGenerator()->create_and_enrol($course, 'student');
         $this->setUser($student);
         $attemptid = $this->start((int) $instance->cmid)['state']['attemptid'];
-        $answer = json_encode(['g1' => (int) $q1->tiles['toa']->id]);
+        $answer = json_encode(['g1' => $this->tok($q1, 'toa')]);
 
         $this->setUser($other);
         $calls = [
@@ -163,7 +174,7 @@ final class player_external_test extends \advanced_testcase {
     }
 
     /**
-     * A user with neither attempt nor managequestions (a non-editing teacher) cannot start a session.
+     * A user without the attempt capability (a non-editing teacher) cannot start a session.
      *
      * @return void
      */
@@ -174,6 +185,79 @@ final class player_external_test extends \advanced_testcase {
         $this->setUser($teacher);
         $this->expectException(\required_capability_exception::class);
         start_session::execute((int) $instance->cmid, 0, false);
+    }
+
+    /**
+     * Someone who manages the questions (an editing teacher) previews instead: no session, so no grade or completion.
+     *
+     * @return void
+     */
+    public function test_question_manager_cannot_start_a_session(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$course, $instance] = $this->setup_activity();
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $this->setUser($teacher);
+        try {
+            start_session::execute((int) $instance->cmid, 0, false);
+            $this->fail('A question manager started a session.');
+        } catch (\required_capability_exception $e) {
+            $this->assertSame(0, $DB->count_records('missingphrase_attempt'));
+        }
+    }
+
+    /**
+     * Tiles reach the browser as tokens 1..n, and their recordings by attempt, slot and token: no tile row id, so the
+     * authored order cannot be read from the payload. Another user cannot fetch a session's tile recording.
+     *
+     * @return void
+     */
+    public function test_tiles_are_tokens_not_row_ids(): void {
+        $this->resetAfterTest();
+        [$course, $instance, , $q2, $student] = $this->setup_activity(['shuffletiles' => 1]);
+        $this->setUser($student);
+        $start = $this->start((int) $instance->cmid);
+        $attemptid = $start['state']['attemptid'];
+        $this->submit($attemptid, 0, ['g1' => 1]);
+        $slot = external_api::clean_returnvalue(get_slot::execute_returns(), get_slot::execute($attemptid, 1));
+        $tiles = $slot['slotdata']['question']['tiles'];
+        $this->assertSame([1, 2, 3], array_column($tiles, 'id'));
+        $rowids = array_map(fn($t) => (int) $t->id, $q2->tiles);
+        foreach ($tiles as $index => $tile) {
+            $this->assertStringContainsString(
+                '/mod_missingphrase/tileaudio/' . $attemptid . '/1/' . ($index + 1) . '/',
+                $tile['audiourl']
+            );
+            foreach ($rowids as $rowid) {
+                $this->assertStringNotContainsString('/tile/' . $rowid . '/', $tile['audiourl']);
+            }
+        }
+
+        // The token maps to the tile row of the session's frozen order, for the owner only.
+        $session = \mod_missingphrase\local\session::get($attemptid);
+        $order = $session->get_tileorder(1);
+        $cm = get_coursemodule_from_instance('missingphrase', $instance->id);
+        require_once(__DIR__ . '/../../lib.php');
+        foreach ([1, 2, 3] as $token) {
+            $this->assertSame($order[$token - 1], missingphrase_session_tile_row(
+                $cm,
+                $attemptid,
+                1,
+                $token,
+                (int) $student->id
+            ));
+        }
+        $this->assertSame(0, missingphrase_session_tile_row($cm, $attemptid, 1, 4, (int) $student->id));
+        $other = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $this->assertSame(0, missingphrase_session_tile_row($cm, $attemptid, 1, 1, (int) $other->id));
+
+        // A token outside the slot's tiles is refused.
+        try {
+            submit_answer::execute($attemptid, 1, '{"g1": 9, "g2": 1}', '');
+            $this->fail('An unknown token was accepted.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('errorbadanswer', $e->errorcode);
+        }
     }
 
     /**
@@ -189,18 +273,18 @@ final class player_external_test extends \advanced_testcase {
         $this->setUser($student);
         $attemptid = $this->start((int) $instance->cmid)['state']['attemptid'];
 
-        $first = $this->submit($attemptid, 0, ['g1' => (int) $q1->tiles['toa']->id], 'key1');
+        $first = $this->submit($attemptid, 0, ['g1' => $this->tok($q1, 'toa')], 'key1');
         $this->assertFalse($first['repeated']);
         $this->assertTrue($first['feedback']['fullycorrect']);
         $this->assertSame('Ka haere au ki te toa ānaianei.', $first['feedback']['modelsentence']);
         $this->assertSame(1, $first['nextslot']);
         $this->assertSame(1, $first['nextslotdata']['slot']);
 
-        $again = $this->submit($attemptid, 0, ['g1' => (int) $q1->tiles['toa']->id], 'key1');
+        $again = $this->submit($attemptid, 0, ['g1' => $this->tok($q1, 'toa')], 'key1');
         $this->assertTrue($again['repeated']);
         $this->assertSame($first['feedback'], $again['feedback']);
 
-        $different = $this->submit($attemptid, 0, ['g1' => (int) $q1->tiles['hongi']->id], 'key2');
+        $different = $this->submit($attemptid, 0, ['g1' => $this->tok($q1, 'hongi')], 'key2');
         $this->assertTrue($different['repeated']);
         $this->assertTrue($different['feedback']['fullycorrect']);
 
@@ -218,10 +302,10 @@ final class player_external_test extends \advanced_testcase {
         [, $instance, $q1, $q2, $student] = $this->setup_activity();
         $this->setUser($student);
         $attemptid = $this->start((int) $instance->cmid)['state']['attemptid'];
-        $this->submit($attemptid, 0, ['g1' => (int) $q1->tiles['toa']->id]);
+        $this->submit($attemptid, 0, ['g1' => $this->tok($q1, 'toa')]);
         $result = $this->submit($attemptid, 1, [
-            'g1' => (int) $q2->tiles['ahau']->id,
-            'g2' => (int) $q2->tiles['pai']->id,
+            'g1' => $this->tok($q2, 'ahau'),
+            'g2' => $this->tok($q2, 'pai'),
         ]);
         $this->assertFalse($result['feedback']['fullycorrect']);
         $this->assertSame(0, $result['feedback']['correctgaps']);
@@ -277,8 +361,8 @@ final class player_external_test extends \advanced_testcase {
         [, $instance, $q1, , $student] = $this->setup_activity();
         $this->setUser($student);
         $attemptid = $this->start((int) $instance->cmid)['state']['attemptid'];
-        $hongi = (int) $q1->tiles['hongi']->id;
-        $toa = (int) $q1->tiles['toa']->id;
+        $hongi = $this->tok($q1, 'hongi');
+        $toa = $this->tok($q1, 'toa');
 
         $first = external_api::clean_returnvalue(
             save_draft::execute_returns(),
@@ -332,7 +416,7 @@ final class player_external_test extends \advanced_testcase {
         } catch (\moodle_exception $e) {
             $this->assertSame('errorslotnotavailable', $e->errorcode);
         }
-        $this->submit($attemptid, 0, ['g1' => (int) $q1->tiles['hongi']->id]);
+        $this->submit($attemptid, 0, ['g1' => $this->tok($q1, 'hongi')]);
 
         $past = external_api::clean_returnvalue(get_slot::execute_returns(), get_slot::execute($attemptid, 0));
         $this->assertTrue($past['slotdata']['submitted']);
@@ -394,11 +478,11 @@ final class player_external_test extends \advanced_testcase {
         $attemptid = $this->start((int) $instance->cmid)['state']['attemptid'];
         $this->assertTrue(record_play::execute($attemptid, 0, 'prompt', 0)['recorded']);
         $this->assertTrue(record_play::execute($attemptid, 0, 'prompt', 0)['recorded']);
-        $this->assertTrue(record_play::execute($attemptid, 0, 'tile', (int) $q1->tiles['toa']->id)['recorded']);
+        $this->assertTrue(record_play::execute($attemptid, 0, 'tile', $this->tok($q1, 'toa'))['recorded']);
         $this->assertFalse(record_play::execute($attemptid, 0, 'full', 0)['recorded']);
         $this->assertFalse(record_play::execute($attemptid, 0, 'bogus', 0)['recorded']);
         $this->assertFalse(record_play::execute($attemptid, 9, 'prompt', 0)['recorded']);
-        $this->submit($attemptid, 0, ['g1' => (int) $q1->tiles['toa']->id]);
+        $this->submit($attemptid, 0, ['g1' => $this->tok($q1, 'toa')]);
         $this->assertTrue(record_play::execute($attemptid, 0, 'full', 0)['recorded']);
 
         $prompt = $DB->get_record('missingphrase_play', ['attemptid' => $attemptid, 'audiorole' => 'prompt']);
@@ -428,8 +512,8 @@ final class player_external_test extends \advanced_testcase {
         $result = external_api::clean_returnvalue(
             preview_submit::execute_returns(),
             preview_submit::execute((int) $instance->cmid, (int) $q2->id, (int) $q2->qrev->id, json_encode([
-                'g1' => (int) $q2->tiles['pai']->id,
-                'g2' => (int) $q2->tiles['ahau']->id,
+                'g1' => $this->tok($q2, 'pai'),
+                'g2' => $this->tok($q2, 'ahau'),
             ]))
         );
         $this->assertTrue($result['feedback']['fullycorrect']);

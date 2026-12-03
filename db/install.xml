@@ -125,7 +125,7 @@
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="sessiontype" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="0 full, 1 targeted revision"/>
         <FIELD NAME="attemptnum" TYPE="int" LENGTH="4" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="1-based, counted per user and session type"/>
-        <FIELD NAME="state" TYPE="char" LENGTH="16" NOTNULL="true" DEFAULT="inprogress" SEQUENCE="false"/>
+        <FIELD NAME="state" TYPE="char" LENGTH="16" NOTNULL="true" DEFAULT="inprogress" SEQUENCE="false" COMMENT="inprogress, finished or abandoned"/>
         <FIELD NAME="sourceattemptid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Revision sessions: the full attempt they revise"/>
         <FIELD NAME="layout" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON list of slots: questionid, qrevid"/>
         <FIELD NAME="tileorder" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON slot to list of tile row ids"/>
@@ -147,7 +147,7 @@
         <KEY NAME="userid" TYPE="foreign" FIELDS="userid" REFTABLE="user" REFFIELDS="id"/>
       </KEYS>
       <INDEXES>
-        <INDEX NAME="instance_user_type" UNIQUE="false" FIELDS="missingphraseid, userid, sessiontype"/>
+        <INDEX NAME="instance_user_type_num" UNIQUE="true" FIELDS="missingphraseid, userid, sessiontype, attemptnum"/>
       </INDEXES>
     </TABLE>
     <TABLE NAME="missingphrase_response" COMMENT="One committed (scored) response per attempt slot">

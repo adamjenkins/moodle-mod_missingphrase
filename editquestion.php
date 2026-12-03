@@ -107,6 +107,12 @@ if ($data = $mform->get_data()) {
             $message .= ' ' . s(get_string('questionsaveddraft', 'mod_missingphrase'));
             $type = \core\output\notification::NOTIFY_WARNING;
         }
+        $repeated = questions::duplicate_labels($spec);
+        if ($repeated) {
+            // Like the importer: tiles that look the same are only interchangeable with identical recordings.
+            $message .= ' ' . s(get_string('duplicatelabelswarning', 'mod_missingphrase', implode(', ', $repeated)));
+            $type = \core\output\notification::NOTIFY_WARNING;
+        }
         $next = $listurl;
         if (optional_param('savecontinue', '', PARAM_RAW) !== '') {
             $next = new moodle_url('/mod/missingphrase/editquestion.php', ['id' => $cm->id, 'questionid' => $savedid]);

@@ -326,7 +326,7 @@ function missingphrase_pluginfile($course, $cm, $context, $filearea, $args, $for
         return false;
     }
     $areas = [media::AREA_PROMPT, media::AREA_FULL, media::AREA_TILE, media::AREA_ALTFULL, media::AREA_MASCOT,
-        media::AREA_SITEMASCOT];
+        media::AREA_SITEMASCOT, media::AREA_TILEAUDIO];
     if (!in_array($filearea, $areas, true) || count($args) < 2) {
         return false;
     }
@@ -336,6 +336,22 @@ function missingphrase_pluginfile($course, $cm, $context, $filearea, $args, $for
     $itemid = (int) array_shift($args);
     $filename = array_pop($args);
     $staff = has_any_capability(['mod/missingphrase:managequestions', 'mod/missingphrase:viewreports'], $context);
+
+    if ($filearea === media::AREA_TILEAUDIO) {
+        // A tile recording of a session: /attemptid/slot/token/name, for the session's owner only.
+        $tilerowid = missingphrase_session_tile_row(
+            $cm,
+            $itemid,
+            (int) ($args[0] ?? -1),
+            (int) ($args[1] ?? 0),
+            (int) $USER->id
+        );
+        $file = $tilerowid ? media::get_file($context, media::AREA_TILE, $tilerowid) : null;
+        if (!$file) {
+            return false;
+        }
+        send_stored_file($file, DAYSECS, 0, $forcedownload, $options);
+    }
 
     if (!$staff && !missingphrase_can_serve_answer_audio($cm, $filearea, $itemid, (int) $USER->id)) {
         return false;
@@ -364,6 +380,31 @@ function missingphrase_pluginfile($course, $cm, $context, $filearea, $args, $for
         $forcedownload = true;
     }
     send_stored_file($file, DAYSECS, 0, $forcedownload, $options);
+}
+
+/**
+ * The tile row behind a session's tile token, for the session's owner.
+ *
+ * @param stdClass|cm_info $cm course module
+ * @param int $attemptid session
+ * @param int $slot slot
+ * @param int $token 1-based tile token
+ * @param int $userid the user asking
+ * @return int tile row id, 0 when not allowed or unknown
+ */
+function missingphrase_session_tile_row($cm, int $attemptid, int $slot, int $token, int $userid): int {
+    global $DB;
+    $attempt = $DB->get_record('missingphrase_attempt', ['id' => $attemptid, 'missingphraseid' => $cm->instance]);
+    if (!$attempt || (int) $attempt->userid !== $userid || $token < 1) {
+        return 0;
+    }
+    $layout = questions::decode($attempt->layout);
+    $orders = questions::decode($attempt->tileorder);
+    if (!isset($layout[$slot])) {
+        return 0;
+    }
+    $order = questions::effective_order((int) $layout[$slot]['qrevid'], array_map('intval', (array) ($orders[$slot] ?? [])));
+    return $order[$token - 1] ?? 0;
 }
 
 /**
@@ -556,6 +597,11 @@ function missingphrase_reset_userdata($data): array {
     if (!empty($data->reset_missingphrase_attempts)) {
         foreach ($DB->get_fieldset_select('missingphrase', 'id', 'course = ?', [$data->courseid]) as $id) {
             session::delete_all((int) $id);
+            $cm = get_coursemodule_from_instance('missingphrase', $id, $data->courseid, false, IGNORE_MISSING);
+            if ($cm) {
+                // History only learners kept alive goes too: archived questions, old revisions, in-use marks.
+                questions::prune_history(context_module::instance($cm->id), (int) $id);
+            }
         }
         if (empty($data->reset_gradebook_grades)) {
             missingphrase_reset_gradebook($data->courseid);

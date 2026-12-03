@@ -52,14 +52,17 @@ class start_screen implements renderable, templatable {
     }
 
     /**
-     * Whether the current user may run sessions here (attempt, or managequestions for a teacher self-test).
+     * Whether the current user may run sessions here: mod/missingphrase:attempt, and not
+     * mod/missingphrase:managequestions. People who manage the questions preview them instead (preview.php), which
+     * stores no session, grade or completion for them.
      *
      * @param context_module $context module context
      * @return bool
      */
     public static function can_attempt(context_module $context): bool {
         return isloggedin() && !isguestuser()
-            && has_any_capability(['mod/missingphrase:attempt', 'mod/missingphrase:managequestions'], $context);
+            && has_capability('mod/missingphrase:attempt', $context)
+            && !has_capability('mod/missingphrase:managequestions', $context);
     }
 
     /**
@@ -89,7 +92,7 @@ class start_screen implements renderable, templatable {
             $revision = session::get_inprogress($instance, $cm, $userid, session::TYPE_REVISION);
             $canstart = session::can_start_full($instance, $userid);
             $left = session::attempts_left($instance, $userid);
-            $previous = session::count_full_attempts((int) $instance->id, $userid);
+            $previous = session::count_full_attempts((int) $instance->id, $userid, false);
             $latest = session::get_latest_finished_full((int) $instance->id, $userid);
 
             if ($full) {
@@ -124,6 +127,8 @@ class start_screen implements renderable, templatable {
                     $buttons[] = $this->button('practisedifficult', session::TYPE_REVISION, false, false);
                 }
             }
+        } else if ($playable && $canmanage) {
+            $notices[] = get_string('previewinstead', 'mod_missingphrase');
         } else if ($playable) {
             $outsider = !isloggedin() || isguestuser() || !is_enrolled($context->get_course_context(), $USER, '', true);
             $notices[] = get_string($outsider ? 'cannotattemptguest' : 'cannotattempt', 'mod_missingphrase');
@@ -140,6 +145,10 @@ class start_screen implements renderable, templatable {
             'buttons' => $buttons,
             'hasbuttons' => !empty($buttons),
             'questionsurl' => $canmanage ? (new moodle_url('/mod/missingphrase/questions.php', ['id' => $cm->id]))->out(false) : '',
+            'previewurl' => $canmanage && $playable ? (new moodle_url('/mod/missingphrase/preview.php', [
+                'id' => $cm->id,
+                'questionid' => array_key_first(questions::get_playable($context, (int) $instance->id)),
+            ]))->out(false) : '',
         ];
     }
 

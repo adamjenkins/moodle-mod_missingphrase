@@ -32,6 +32,7 @@
     * buttons - list of {action, label, sessiontype, forcenew, primary}
     * hasbuttons - whether there are buttons
     * questionsurl - questions page for teachers, empty otherwise
+    * previewurl - preview of the first playable question for teachers, empty otherwise
 
     Example context (json):
     {
@@ -43,7 +44,8 @@
             {"action": "startnewattempt", "label": "Start a new attempt", "sessiontype": 0, "forcenew": 1, "primary": false}
         ],
         "hasbuttons": true,
-        "questionsurl": "https://example.com/mod/missingphrase/questions.php?id=12"
+        "questionsurl": "https://example.com/mod/missingphrase/questions.php?id=12",
+        "previewurl": "https://example.com/mod/missingphrase/preview.php?id=12&questionid=3"
     }
 }}
 <div class="missingphrase-start" data-region="startscreen">
@@ -64,6 +66,9 @@
             {{/buttons}}
         </div>
     {{/hasbuttons}}
+    {{#previewurl}}
+        <p class="missingphrase-teacherlink"><a href="{{previewurl}}">{{#str}} previewactivitylink, mod_missingphrase {{/str}}</a></p>
+    {{/previewurl}}
     {{#questionsurl}}
         <p class="missingphrase-teacherlink"><a href="{{questionsurl}}">{{#str}} managequestionslink, mod_missingphrase {{/str}}</a></p>
     {{/questionsurl}}

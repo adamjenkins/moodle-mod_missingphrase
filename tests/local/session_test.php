@@ -176,7 +176,7 @@ final class session_test extends \advanced_testcase {
                 array_column($again->get_slot_data($slot)['question']['tiles'], 'id')
             );
         }
-        $this->assertSame(1, session::count_full_attempts((int) $instance->id, (int) $student->id));
+        $this->assertSame(1, session::count_full_attempts((int) $instance->id, (int) $student->id, false));
     }
 
     public function test_without_shuffle_the_authored_order_is_kept(): void {
@@ -356,7 +356,9 @@ final class session_test extends \advanced_testcase {
         $this->assertSame(2, $saved['draftrev']);
         $data = session::get($session->get_id())->get_slot_data(0);
         $this->assertFalse($data['submitted']);
-        $this->assertSame(['g1' => $rows['toa'], 'g2' => $rows['ki']], $data['draft']);
+        // The browser gets the draft as tile tokens (positions in the unshuffled order here: toa, haere, ki).
+        $this->assertSame(['g1' => 1, 'g2' => 3], $data['draft']);
+        $this->assertSame(['g1' => $rows['toa'], 'g2' => $rows['ki']], $session->tokens_to_rows(0, $data['draft']));
         $this->assertSame(2, $data['draftrev']);
         $this->assertSame(0, $DB->count_records('missingphrase_response'));
 
@@ -696,7 +698,7 @@ final class session_test extends \advanced_testcase {
         );
         // Revision sessions are numbered on their own.
         $this->assertSame(1, (int) $revision->get_record()->attemptnum);
-        $this->assertSame(1, session::count_full_attempts((int) $instance->id, $userid));
+        $this->assertSame(1, session::count_full_attempts((int) $instance->id, $userid, false));
     }
 
     public function test_revision_session_refusals(): void {
@@ -758,11 +760,13 @@ final class session_test extends \advanced_testcase {
         $question = questions::get_question((int) $questions[0]->id);
         $oldrev = questions::get_revision((int) $question->currentrevid);
 
-        // Not in use yet: saving changes the revision in place.
+        // Not in use yet: saving replaces the revision (revision 1 again, a new row).
         $spec = questions::get_spec($context, $question, $oldrev);
         $spec->title = 'Before';
         questions::save($context, $instance, $spec, (int) $question->id);
-        $this->assertSame((int) $oldrev->id, (int) questions::get_question((int) $question->id)->currentrevid);
+        $this->assertFalse($DB->record_exists('missingphrase_qrev', ['id' => $oldrev->id]));
+        $oldrev = questions::get_revision((int) questions::get_question((int) $question->id)->currentrevid);
+        $this->assertSame(1, (int) $oldrev->revnum);
 
         $session = session::start($instance, $cm, (int) $student->id);
         $this->assertSame(1, (int) questions::get_revision((int) $oldrev->id)->inuse);
@@ -820,5 +824,181 @@ final class session_test extends \advanced_testcase {
         $this->assertTrue($result['feedback']['fullycorrect']);
         $this->assertSame(3, $result['feedback']['correctgaps']);
         $this->assertSame('I haere au ki te kura, ki te toa.', $result['feedback']['submittedsentence']);
+    }
+
+    /**
+     * A distractor that shows the same text as the correct tile but carries another recording is a different tile: it
+     * is marked wrong. Tiles are interchangeable only with the same label AND the same recording.
+     *
+     * @return void
+     */
+    public function test_same_label_distractor_with_another_recording_is_wrong(): void {
+        $this->resetAfterTest();
+        [, $instance, $cm, $context, $student] = $this->setup_activity([], []);
+        $question = $this->modgen()->create_question([
+            'missingphraseid' => $instance->id,
+            'sentence' => 'Ka haere au ki te {g1} ānaianei.',
+            'tiles' => [['toa', 'toa'], ['toa2', 'toa'], ['hongi', 'hongi']],
+            'answer' => 'g1:toa',
+        ]);
+        // The distractor "toa2" gets a recording of its own (another word that is written the same).
+        $fs = get_file_storage();
+        $file = media::get_file($context, media::AREA_TILE, (int) $question->tiles['toa2']->id);
+        $record = [
+            'contextid' => $file->get_contextid(),
+            'component' => $file->get_component(),
+            'filearea' => $file->get_filearea(),
+            'itemid' => $file->get_itemid(),
+            'filepath' => $file->get_filepath(),
+            'filename' => $file->get_filename(),
+        ];
+        $file->delete();
+        $fs->create_file_from_string($record, $this->modgen()->get_mp3() . 'another recording');
+
+        $equivalent = questions::get_equivalent_tiles((int) $question->qrev->id);
+        $this->assertSame('toa', $equivalent['toa']);
+        $this->assertSame('toa2', $equivalent['toa2']);
+
+        $session = session::start($instance, $cm, (int) $student->id);
+        $result = $session->submit(0, $this->answer($session, 0, 'g1:toa2'));
+        $this->assertFalse($result['feedback']['fullycorrect']);
+        $this->assertSame(0, $result['feedback']['correctgaps']);
+    }
+
+    /**
+     * Attempt numbers continue from the highest one, also after an attempt was deleted, and the database refuses a
+     * second attempt with the same number.
+     *
+     * @return void
+     */
+    public function test_attempt_numbers_come_from_the_highest(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [, $instance, $cm, , $student] = $this->setup_activity([], ['single']);
+        $userid = (int) $student->id;
+        $first = session::start($instance, $cm, $userid);
+        $second = session::start($instance, $cm, $userid, session::TYPE_FULL, true);
+        $this->assertSame(2, (int) $second->get_record()->attemptnum);
+        session::delete_attempts([$first->get_id()]);
+        $third = session::start($instance, $cm, $userid, session::TYPE_FULL, true);
+        $this->assertSame(3, (int) $third->get_record()->attemptnum);
+
+        $copy = $third->get_record();
+        unset($copy->id);
+        $this->expectException(\dml_write_exception::class);
+        $DB->insert_record('missingphrase_attempt', $copy);
+    }
+
+    /**
+     * Attempts made while the activity was not graded are not assessed: they do not use up the attempt limit set later
+     * and never feed the grade.
+     *
+     * @return void
+     */
+    public function test_attempts_made_while_ungraded_are_not_assessed(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$course, $instance, $cm, , $student] = $this->setup_activity(['grade' => 0, 'maxattempts' => 1], ['single']);
+        $userid = (int) $student->id;
+        $practice = session::start($instance, $cm, $userid);
+        $practice->submit(0, $this->correct($practice, 0));
+        $this->assertSame(0, (int) session::get($practice->get_id())->get_record()->graded);
+
+        // Grading is switched on afterwards with one attempt allowed: the practice attempt does not use it up.
+        $instance->grade = 10;
+        $DB->update_record('missingphrase', (object) ['id' => $instance->id, 'grade' => 10]);
+        missingphrase_grade_item_update($instance);
+        $this->assertSame(0, session::count_full_attempts((int) $instance->id, $userid));
+        $this->assertSame(1, session::count_full_attempts((int) $instance->id, $userid, false));
+        $this->assertSame(1, session::attempts_left($instance, $userid));
+        $this->assertSame([], session::get_user_grades($instance, $userid));
+
+        $assessed = session::start($instance, $cm, $userid, session::TYPE_FULL, true);
+        $this->assertSame(1, (int) $assessed->get_record()->graded);
+        $this->assertSame(2, (int) $assessed->get_record()->attemptnum);
+        $assessed->submit(0, $this->answer($assessed, 0, 'g1:hongi'));
+        $this->assertSame(0, session::attempts_left($instance, $userid));
+        // Only the assessed (wrong) attempt counts: the correct practice attempt does not lift the grade.
+        $this->assertEqualsWithDelta(0.0, (float) session::get_user_grades($instance, $userid)[$userid]->rawgrade, 1e-9);
+        $this->assertEqualsWithDelta(0.0, $this->gradebook_grade($course, $instance, $userid), 1e-9);
+    }
+
+    /**
+     * A finish that did not happen (the grade push failed and was rolled back) is completed by the next get_state(),
+     * with the grade.
+     *
+     * @return void
+     */
+    public function test_an_unfinished_last_slot_is_finished_on_the_next_read(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$course, $instance, $cm, , $student] = $this->setup_activity(['grade' => 10], ['single']);
+        $userid = (int) $student->id;
+        $session = session::start($instance, $cm, $userid);
+        $session->submit(0, $this->correct($session, 0));
+        // What a rolled-back finish leaves: every slot answered, still in progress, no grade.
+        $DB->update_record('missingphrase_attempt', (object) ['id' => $session->get_id(), 'state' => session::STATE_INPROGRESS,
+            'timefinish' => 0]);
+        $grades = \grade_grade::fetch_all(['itemid' => \grade_item::fetch(['iteminstance' => $instance->id,
+            'itemmodule' => 'missingphrase'])->id]) ?: [];
+        foreach ($grades as $grade) {
+            $grade->delete();
+        }
+        $this->assertNull($this->gradebook_grade($course, $instance, $userid));
+
+        $state = session::get($session->get_id())->get_state();
+        $this->assertTrue($state['finished']);
+        $this->assertSame(session::STATE_FINISHED, $DB->get_field(
+            'missingphrase_attempt',
+            'state',
+            ['id' => $session->get_id()]
+        ));
+        $this->assertEqualsWithDelta(10.0, $this->gradebook_grade($course, $instance, $userid), 1e-9);
+    }
+
+    /**
+     * The cleanup task closes sessions idle for longer than the setting as abandoned: answers kept, drafts dropped,
+     * never graded, no completion; recent sessions and the setting 0 leave sessions alone.
+     *
+     * @return void
+     */
+    public function test_cleanup_task_abandons_idle_sessions(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$course, $instance, $cm, , $student] = $this->setup_activity(['grade' => 10], ['single', 'single']);
+        $userid = (int) $student->id;
+        $old = session::start($instance, $cm, $userid);
+        $old->submit(0, $this->correct($old, 0));
+        $old->save_draft(1, $this->correct($old, 1), 0);
+        $DB->set_field('missingphrase_attempt', 'timemodified', time() - 40 * DAYSECS, ['id' => $old->get_id()]);
+        $other = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $recent = session::start($instance, $cm, (int) $other->id);
+
+        $task = new \mod_missingphrase\task\cleanup_sessions();
+        set_config('sessionexpirydays', 0, 'mod_missingphrase');
+        ob_start();
+        $task->execute();
+        set_config('sessionexpirydays', 30, 'mod_missingphrase');
+        $task->execute();
+        ob_end_clean();
+
+        $record = $DB->get_record('missingphrase_attempt', ['id' => $old->get_id()]);
+        $this->assertSame(session::STATE_ABANDONED, $record->state);
+        $this->assertSame(1, (int) $record->submitted);
+        $this->assertSame(1, (int) $record->omitted);
+        $this->assertSame(1, $DB->count_records('missingphrase_response', ['attemptid' => $old->get_id()]));
+        $this->assertSame(0, $DB->count_records('missingphrase_draft', ['attemptid' => $old->get_id()]));
+        $this->assertTrue(session::get($old->get_id())->is_finished());
+        $this->assertSame([], session::get_user_grades($instance, $userid));
+        $this->assertNull($this->gradebook_grade($course, $instance, $userid));
+        $this->assertFalse(session::has_submitted_all((int) $instance->id, $userid));
+        $this->assertSame(session::STATE_INPROGRESS, $DB->get_field(
+            'missingphrase_attempt',
+            'state',
+            ['id' => $recent->get_id()]
+        ));
+        // An abandoned attempt still used up an assessed attempt, and a new start is a new session.
+        $this->assertSame(1, session::count_full_attempts((int) $instance->id, $userid));
+        $this->assertNotSame($old->get_id(), session::start($instance, $cm, $userid)->get_id());
     }
 }

@@ -30,7 +30,7 @@ use stdClass;
  * Shared checks and return structures of the player's external functions.
  *
  * Every learner function: validate_context() on the module context, mod/missingphrase:view, and
- * mod/missingphrase:attempt or mod/missingphrase:managequestions (teacher self-test). A session is only ever read or
+ * mod/missingphrase:attempt without mod/missingphrase:managequestions (teachers preview instead). A session is only ever read or
  * changed by its owner. The answer, the model sentence and the complete recording are only returned for a submitted
  * slot (session::submit() and session::get_slot_data() enforce that); question data before submission comes from
  * questions::learner_data(), which never carries them.
@@ -57,14 +57,15 @@ abstract class player_api extends external_api {
     }
 
     /**
-     * Require the right to play: mod/missingphrase:attempt, or mod/missingphrase:managequestions (teacher self-test).
+     * Require the right to run sessions: mod/missingphrase:attempt, and not mod/missingphrase:managequestions (people who
+     * manage the questions preview them instead, which stores no learner data, grade or completion).
      *
      * @param context_module $context module context
      * @return void
      * @throws \required_capability_exception
      */
     protected static function require_can_attempt(context_module $context): void {
-        if (isguestuser() || !has_any_capability(['mod/missingphrase:attempt', 'mod/missingphrase:managequestions'], $context)) {
+        if (!\mod_missingphrase\output\start_screen::can_attempt($context)) {
             throw new \required_capability_exception($context, 'mod/missingphrase:attempt', 'nopermissions', '');
         }
     }
@@ -90,12 +91,13 @@ abstract class player_api extends external_api {
     }
 
     /**
-     * Decode a browser answer: a JSON object of gap id => tile row id (null or 0 for an empty gap).
+     * Decode a browser answer: a JSON object of gap id => tile token (null or 0 for an empty gap).
      *
-     * Only the shape is checked here; questions::to_stable_mapping() checks the gap and tile ids against the revision.
+     * Only the shape is checked here; the session turns tokens into tile rows (session::tokens_to_rows()) and
+     * questions::to_stable_mapping() checks the gap and tile ids against the revision.
      *
      * @param string $json JSON text
-     * @return array gapid (string) => tile row id (int, 0 = empty)
+     * @return array gapid (string) => tile token (int, 0 = empty)
      * @throws moodle_exception errorbadanswer
      */
     protected static function decode_answer(string $json): array {
@@ -129,9 +131,9 @@ abstract class player_api extends external_api {
     }
 
     /**
-     * A gapid => tile row id map as a list for the return structures.
+     * A gapid => tile token map as a list for the return structures.
      *
-     * @param array $map gapid => tile row id
+     * @param array $map gapid => tile token
      * @return array list of [gapid, tileid]
      */
     protected static function map_to_list(array $map): array {

@@ -89,9 +89,10 @@ final class answer_secrecy_test extends \advanced_testcase {
      * @param mixed $payload cleaned return value (or part of one)
      * @param string[] $qids questions not yet submitted
      * @param string $where description for failures
+     * @param bool $session a learner session payload (tile recordings by token, never by tile row)
      * @return void
      */
-    private function assert_secret($payload, array $qids, string $where): void {
+    private function assert_secret($payload, array $qids, string $where, bool $session = true): void {
         $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         foreach ($qids as $qid) {
             $this->assertStringNotContainsString($this->models[$qid], $json, "$where: model sentence of $qid");
@@ -106,6 +107,9 @@ final class answer_secrecy_test extends \advanced_testcase {
             'Secret incorrect feedback',
             'Secret hint text',
         ];
+        if ($session) {
+            $needles[] = '/mod_missingphrase/tile/';
+        }
         foreach ($needles as $needle) {
             $this->assertStringNotContainsString($needle, $json, "$where: $needle");
         }
@@ -136,12 +140,18 @@ final class answer_secrecy_test extends \advanced_testcase {
             // The tiles of the question are all there, in an order that does not depend on the answer.
             $this->assertCount(count($question->tiles), $current['slotdata']['question']['tiles']);
 
-            // A draft with one tile placed.
+            // A draft with one tile placed (the browser speaks in tile tokens).
+            $session = \mod_missingphrase\local\session::get($attemptid);
             $first = reset($question->tiles);
             $gapid = array_keys(\mod_missingphrase\local\questions::get_answer($question->qrev))[0];
             $draft = external_api::clean_returnvalue(
                 save_draft::execute_returns(),
-                save_draft::execute($attemptid, $slot, json_encode([$gapid => (int) $first->id]), 0)
+                save_draft::execute(
+                    $attemptid,
+                    $slot,
+                    json_encode($session->rows_to_tokens($slot, [$gapid => (int) $first->id])),
+                    0
+                )
             );
             $this->assert_secret($draft, $remaining, "save_draft $slot");
 
@@ -155,7 +165,7 @@ final class answer_secrecy_test extends \advanced_testcase {
             }
             $result = external_api::clean_returnvalue(
                 submit_answer::execute_returns(),
-                submit_answer::execute($attemptid, $slot, json_encode($answer), 'k' . $slot)
+                submit_answer::execute($attemptid, $slot, json_encode($session->rows_to_tokens($slot, $answer)), 'k' . $slot)
             );
             $this->assertSame($this->models[$qid], $result['feedback']['modelsentence']);
             $this->assertNotSame('', $result['feedback']['fullurl']);
@@ -191,7 +201,7 @@ final class answer_secrecy_test extends \advanced_testcase {
                 preview_question::execute_returns(),
                 preview_question::execute($cmid, (int) $question->id)
             );
-            $this->assert_secret($preview, [$qid], "preview $qid");
+            $this->assert_secret($preview, [$qid], "preview $qid", false);
         }
     }
 }

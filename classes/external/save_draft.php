@@ -58,12 +58,13 @@ class save_draft extends player_api {
             ['attemptid' => $attemptid, 'slot' => $slot, 'answer' => $answer, 'draftrev' => $draftrev]
         );
         $session = self::load_own_session($params['attemptid']);
-        $mapping = self::decode_answer($params['answer']);
-        $result = $session->save_draft((int) $params['slot'], $mapping, (int) $params['draftrev']);
+        $slot = (int) $params['slot'];
+        $mapping = $session->tokens_to_rows($slot, self::decode_answer($params['answer']));
+        $result = $session->save_draft($slot, $mapping, (int) $params['draftrev']);
         return [
             'saved' => (bool) $result['saved'],
             'draftrev' => (int) $result['draftrev'],
-            'answer' => self::map_to_list($result['answer']),
+            'answer' => self::map_to_list($session->rows_to_tokens($slot, $result['answer'])),
         ];
     }
 

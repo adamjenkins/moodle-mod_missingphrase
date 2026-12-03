@@ -47,6 +47,8 @@ final class media {
     const AREA_MASCOT = 'mascot';
     /** @var string Site default mascot (admin setting); itemid 0, system context. */
     const AREA_SITEMASCOT = 'sitemascot';
+    /** @var string Virtual area (no files stored): a tile recording of a session, URL /attemptid/slot/token/name. */
+    const AREA_TILEAUDIO = 'tileaudio';
     /** @var string[] Accepted audio types (canonical extensions). */
     const AUDIO_TYPES = ['mp3', 'm4a', 'ogg', 'wav'];
     /** @var string[] Accepted image types (canonical extensions), never SVG. */

@@ -275,20 +275,27 @@ class restore_missingphrase_activity_structure_step extends restore_activity_str
         }
         $slotmap = [];
         $layout = $this->map_layout((string) ($data->layout ?? ''), $slotmap);
-        $state = ($data->state ?? '') === session::STATE_INPROGRESS ? session::STATE_INPROGRESS : session::STATE_FINISHED;
+        $states = [session::STATE_INPROGRESS, session::STATE_FINISHED, session::STATE_ABANDONED];
+        $state = in_array($data->state ?? '', $states, true) ? $data->state : session::STATE_FINISHED;
+        $type = (int) ($data->sessiontype ?? 0) === session::TYPE_REVISION ? session::TYPE_REVISION : session::TYPE_FULL;
+        $attemptnum = max(1, (int) ($data->attemptnum ?? 1));
+        $taken = ['missingphraseid' => $this->instanceid, 'userid' => $userid, 'sessiontype' => $type];
+        if ($DB->record_exists('missingphrase_attempt', $taken + ['attemptnum' => $attemptnum])) {
+            // Attempt numbers are unique per user and type: a clash (an old backup) takes the next free number.
+            $attemptnum = (int) $DB->get_field('missingphrase_attempt', 'MAX(attemptnum)', $taken) + 1;
+        }
         $oldcurrent = (int) ($data->currentslot ?? 0);
         $record = (object) [
             'missingphraseid' => $this->instanceid,
             'userid' => $userid,
-            'sessiontype' => (int) ($data->sessiontype ?? 0) === session::TYPE_REVISION ? session::TYPE_REVISION
-                : session::TYPE_FULL,
-            'attemptnum' => max(1, (int) ($data->attemptnum ?? 1)),
+            'sessiontype' => $type,
+            'attemptnum' => $attemptnum,
             'state' => $state,
             'sourceattemptid' => (int) $this->get_mappingid('missingphrase_attempt', (int) ($data->sourceattemptid ?? 0), 0),
             'layout' => json_encode($layout),
             'tileorder' => json_encode($this->map_tileorder((string) ($data->tileorder ?? ''), $slotmap)),
             'skipped' => json_encode($this->map_slots((string) ($data->skipped ?? ''), $slotmap)),
-            'currentslot' => $state === session::STATE_FINISHED ? count($layout) : ($slotmap[$oldcurrent] ?? 0),
+            'currentslot' => $state !== session::STATE_INPROGRESS ? count($layout) : ($slotmap[$oldcurrent] ?? 0),
             'scoring' => empty($data->scoring) ? 0 : 1,
             'graded' => empty($data->graded) ? 0 : 1,
             'sumearned' => max(0.0, (float) ($data->sumearned ?? 0)),
@@ -541,7 +548,8 @@ class restore_missingphrase_activity_structure_step extends restore_activity_str
     }
 
     /**
-     * Restore the files, then point each question at its restored current revision.
+     * Restore the files, point each question at its restored current revision, and recount the totals of closed
+     * sessions from what was actually restored (slots of questions not in the backup are dropped).
      *
      * @return void
      */
@@ -566,6 +574,27 @@ class restore_missingphrase_activity_structure_step extends restore_activity_str
                 $update->status = questions::STATUS_DRAFT;
             }
             $DB->update_record('missingphrase_question', $update);
+        }
+
+        foreach (array_keys($this->slotmaps) as $attemptid) {
+            $attempt = $DB->get_record('missingphrase_attempt', ['id' => $attemptid]);
+            if (!$attempt || $attempt->state === session::STATE_INPROGRESS) {
+                continue;
+            }
+            $layout = questions::decode($attempt->layout);
+            $sumweight = 0.0;
+            foreach ($layout as $item) {
+                $sumweight += (float) $DB->get_field('missingphrase_qrev', 'weight', ['id' => (int) $item['qrevid']]);
+            }
+            $earned = $DB->get_fieldset_select('missingphrase_response', 'earned', 'attemptid = ?', [$attemptid]);
+            $DB->update_record('missingphrase_attempt', (object) [
+                'id' => $attemptid,
+                'sumearned' => array_sum(array_map('floatval', $earned)),
+                'sumweight' => $sumweight,
+                'submitted' => count($earned),
+                'omitted' => max(0, count($layout) - count($earned)),
+                'currentslot' => count($layout),
+            ]);
         }
     }
 }

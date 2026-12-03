@@ -334,9 +334,7 @@ class provider implements
                 ? get_string('privacy:typerevision', 'mod_missingphrase')
                 : get_string('privacy:typefull', 'mod_missingphrase'),
             'attemptnum' => (int) $attempt->attemptnum,
-            'state' => $attempt->state === session::STATE_FINISHED
-                ? get_string('privacy:statefinished', 'mod_missingphrase')
-                : get_string('privacy:stateinprogress', 'mod_missingphrase'),
+            'state' => get_string('privacy:state' . clean_param($attempt->state, PARAM_ALPHA), 'mod_missingphrase'),
             'questions' => count($layout),
             'questionids' => array_values(array_map(
                 fn($item) => $qids[(int) ($item['questionid'] ?? 0)] ?? null,

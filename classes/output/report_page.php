@@ -567,7 +567,7 @@ class report_page {
             $sessions[] = [
                 'id' => $session['id'],
                 'typelabel' => self::str($isfull ? 'report_sessionfull' : 'report_sessionrevision', $session['attemptnum']),
-                'statelabel' => self::str($session['finished'] ? 'report_statefinished' : 'report_stateinprogress'),
+                'statelabel' => self::str('report_state' . $session['state']),
                 'timestart' => userdate($session['timestart'], $format),
                 'timefinish' => $session['timefinish'] ? userdate($session['timefinish'], $format) : '',
                 'submitted' => $session['submitted'],

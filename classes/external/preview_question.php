@@ -55,11 +55,12 @@ class preview_question extends player_api {
         require_capability('mod/missingphrase:managequestions', $context);
         $question = self::preview_question_record($instance, (int) $params['questionid']);
         $qrev = questions::get_revision((int) $question->currentrevid);
-        $order = array_map('intval', array_keys(questions::get_tiles((int) $qrev->id)));
+        // Tokens follow the authored order (the teacher knows it); only the display is shuffled.
+        $data = questions::learner_data($context, $instance, $qrev);
         if (!empty($instance->shuffletiles)) {
-            shuffle($order);
+            shuffle($data['tiles']);
         }
-        return ['question' => questions::learner_data($context, $instance, $qrev, $order)];
+        return ['question' => $data];
     }
 
     /**

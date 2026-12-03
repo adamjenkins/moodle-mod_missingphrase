@@ -24,7 +24,7 @@ use stored_file;
 /**
  * Questions, their immutable revisions, tiles and accepted answers.
  *
- * A question has a stable teacher-facing id (qid) and a current revision. A revision is edited in place until a learner
+ * A question has a stable teacher-facing id (qid) and a current revision. A revision is replaced on save until a learner
  * session includes it ({@see self::mark_in_use()}); after that, saving creates a new revision and the old one stays
  * unchanged for the sessions, responses and reports that refer to it.
  *
@@ -569,8 +569,10 @@ final class questions {
      * ['string' => bytes] or ['delete' => true].
      *
      * The content is stored even when incomplete (imports from file names make drafts); a question asked to be
-     * published is stored as a draft while it has problems. When the current revision is in use, a new revision is
-     * made; otherwise the current revision is changed in place.
+     * published is stored as a draft while it has problems. Every save writes a new revision row: when the current
+     * revision is not in use it is replaced (same revision number, removed with its files), otherwise it is kept and
+     * the new one gets the next number. The replacement is conditional on inuse = 0 in the database, so a session that
+     * starts at the same moment keeps a revision that never changes.
      *
      * @param context_module $context module context
      * @param stdClass $instance missingphrase record
@@ -628,30 +630,14 @@ final class questions {
             'answer' => json_encode((object) $spec->answer),
         ];
 
+        // Every save writes a new revision row. The current revision is replaced (deleted) only while no session uses
+        // it: the DELETE carries the condition inuse = 0, so a session that marks it in use first wins, and whether the
+        // row survived is read back afterwards (a transaction always sees its own delete). The old rows stay until the
+        // end so their files can be copied.
         $oldtiles = [];
         $oldalts = [];
-        if ($current && empty($current->inuse)) {
-            // Change the current revision in place.
-            $qrev = $current;
-            foreach ($fields as $name => $value) {
-                $qrev->$name = $value;
-            }
-            $DB->update_record('missingphrase_qrev', $qrev);
-            $inplace = true;
-        } else {
-            $qrev = (object) array_merge($fields, [
-                'questionid' => $question->id,
-                'revnum' => $current ? (int) $DB->get_field_sql(
-                    'SELECT MAX(revnum) FROM {missingphrase_qrev} WHERE questionid = ?',
-                    [$question->id]
-                ) + 1 : 1,
-                'inuse' => 0,
-                'timecreated' => $now,
-                'createdby' => $USER->id ?? 0,
-            ]);
-            $qrev->id = $DB->insert_record('missingphrase_qrev', $qrev);
-            $inplace = false;
-        }
+        $replaced = false;
+        $revnum = 1;
         if ($current) {
             foreach (self::get_tiles((int) $current->id) as $tile) {
                 $oldtiles[$tile->tileid] = $tile;
@@ -659,16 +645,28 @@ final class questions {
             foreach (self::get_alts((int) $current->id) as $alt) {
                 $oldalts[$alt->answerid] = $alt;
             }
+            $DB->delete_records_select('missingphrase_qrev', 'id = ? AND inuse = 0', [$current->id]);
+            $replaced = !$DB->record_exists('missingphrase_qrev', ['id' => $current->id]);
+            $max = (int) $DB->get_field_sql('SELECT MAX(revnum) FROM {missingphrase_qrev} WHERE questionid = ?', [$question->id]);
+            $revnum = $replaced ? max((int) $current->revnum, $max + 1) : $max + 1;
         }
+        $qrev = (object) array_merge($fields, [
+            'questionid' => $question->id,
+            'revnum' => $revnum,
+            'inuse' => 0,
+            'timecreated' => $now,
+            'createdby' => $USER->id ?? 0,
+        ]);
+        $qrev->id = $DB->insert_record('missingphrase_qrev', $qrev);
 
-        // Sentence recordings.
+        // Sentence recordings: from the source, else copied from the revision before.
         foreach ([media::AREA_PROMPT => 'promptaudio', media::AREA_FULL => 'fullaudio'] as $area => $field) {
             self::apply_source(
                 $context,
                 $area,
                 (int) $qrev->id,
                 $spec->$field,
-                $current && !$inplace ? [$area, (int) $current->id] : null
+                $current ? [$area, (int) $current->id] : null
             );
         }
 
@@ -676,6 +674,10 @@ final class questions {
         $sortorder = 0;
         $newtileids = [];
         foreach ($spec->tiles as $tile) {
+            if (in_array($tile->tileid, $newtileids, true) || !self::is_valid_id($tile->tileid)) {
+                // Only consistent rows are stored; validate_spec() reports the rest.
+                continue;
+            }
             $tilerow = (object) [
                 'qrevid' => $qrev->id,
                 'tileid' => $tile->tileid,
@@ -683,22 +685,10 @@ final class questions {
                 'notes' => $tile->notes,
                 'sortorder' => $sortorder++,
             ];
-            if (in_array($tile->tileid, $newtileids, true) || !self::is_valid_id($tile->tileid)) {
-                // Only consistent rows are stored; validate_spec() reports the rest.
-                continue;
-            }
+            $tilerow->id = $DB->insert_record('missingphrase_tile', $tilerow);
             $newtileids[] = $tile->tileid;
             $old = $oldtiles[$tile->tileid] ?? null;
-            if ($inplace && $old) {
-                // The same tile of the revision being changed: keep its row (and row id) and its file.
-                $tilerow->id = $old->id;
-                $DB->update_record('missingphrase_tile', $tilerow);
-                unset($oldtiles[$tile->tileid]);
-                $fallback = null;
-            } else {
-                $tilerow->id = $DB->insert_record('missingphrase_tile', $tilerow);
-                $fallback = $old ? [media::AREA_TILE, (int) $old->id] : null;
-            }
+            $fallback = $old ? [media::AREA_TILE, (int) $old->id] : null;
             self::apply_source($context, media::AREA_TILE, (int) $tilerow->id, $tile->audio, $fallback);
         }
 
@@ -715,23 +705,20 @@ final class questions {
                 'answer' => json_encode((object) $alt->answer),
                 'sortorder' => $sortorder++,
             ];
+            $altrow->id = $DB->insert_record('missingphrase_alt', $altrow);
             $newanswerids[] = $alt->answerid;
             $old = $oldalts[$alt->answerid] ?? null;
-            if ($inplace && $old) {
-                $altrow->id = $old->id;
-                $DB->update_record('missingphrase_alt', $altrow);
-                unset($oldalts[$alt->answerid]);
-                $fallback = null;
-            } else {
-                $altrow->id = $DB->insert_record('missingphrase_alt', $altrow);
-                $fallback = $old ? [media::AREA_ALTFULL, (int) $old->id] : null;
-            }
+            $fallback = $old ? [media::AREA_ALTFULL, (int) $old->id] : null;
             self::apply_source($context, media::AREA_ALTFULL, (int) $altrow->id, $alt->fullaudio, $fallback);
         }
 
-        if ($inplace) {
-            // The rows the revision changed in place no longer has go, with their files.
+        if ($current && $replaced) {
+            // The replaced revision was never used: its rows and files go.
             self::delete_tiles_and_alts($context, $oldtiles, $oldalts);
+            $fs = get_file_storage();
+            foreach ([media::AREA_PROMPT, media::AREA_FULL] as $area) {
+                $fs->delete_area_files($context->id, media::COMPONENT, $area, (int) $current->id);
+            }
         }
 
         $question->currentrevid = $qrev->id;
@@ -982,6 +969,37 @@ final class questions {
     }
 
     /**
+     * Drop what only learner history kept alive (course reset, after the sessions are deleted): archived questions,
+     * superseded revisions, all with their files, and the in-use mark of the current revisions, so the activity
+     * starts again as if no learner had used it.
+     *
+     * @param context_module $context module context
+     * @param int $instanceid missingphrase id
+     * @return void
+     */
+    public static function prune_history(context_module $context, int $instanceid): void {
+        global $DB;
+        $fs = get_file_storage();
+        foreach (self::get_questions($instanceid, true) as $question) {
+            if ((int) $question->status === self::STATUS_ARCHIVED) {
+                self::purge_question($context, $question);
+                continue;
+            }
+            foreach (self::get_revisions((int) $question->id) as $qrev) {
+                if ((int) $qrev->id === (int) $question->currentrevid) {
+                    continue;
+                }
+                self::delete_tiles_and_alts($context, self::get_tiles((int) $qrev->id), self::get_alts((int) $qrev->id));
+                $fs->delete_area_files($context->id, media::COMPONENT, media::AREA_PROMPT, (int) $qrev->id);
+                $fs->delete_area_files($context->id, media::COMPONENT, media::AREA_FULL, (int) $qrev->id);
+                $DB->delete_records('missingphrase_qrev', ['id' => $qrev->id]);
+            }
+            $DB->set_field('missingphrase_qrev', 'inuse', 0, ['id' => $question->currentrevid]);
+        }
+        self::resequence($instanceid);
+    }
+
+    /**
      * Delete every question of an activity with all revisions and files (activity deletion).
      *
      * @param context_module|null $context module context, null when it is already gone
@@ -1137,34 +1155,36 @@ final class questions {
 
     /**
      * What the browser needs to show a question before submission. Never contains the answer, the model sentence or
-     * the complete recording.
+     * the complete recording. Tiles are identified by tokens (1-based display positions), never by row id; in a session
+     * their recordings are addressed by attempt, slot and token too, so neither reveals the authored order.
      *
      * @param context_module $context module context
      * @param stdClass $instance missingphrase record
      * @param stdClass $qrev revision
      * @param int[] $tileorder tile row ids in display order (from the session; default authored order)
+     * @param int $attemptid the session (0 for a teacher's preview: direct recording URLs)
+     * @param int $slot the session slot
      * @return array keys qrevid, questionid, title, instructions, lang, hint, segments, gapcount, tiles, prompturl
      */
-    public static function learner_data(context_module $context, stdClass $instance, stdClass $qrev, array $tileorder = []): array {
+    public static function learner_data(
+        context_module $context,
+        stdClass $instance,
+        stdClass $qrev,
+        array $tileorder = [],
+        int $attemptid = 0,
+        int $slot = 0
+    ): array {
         $tiles = self::get_tiles((int) $qrev->id);
-        $ordered = [];
-        foreach ($tileorder as $tilerowid) {
-            if (isset($tiles[$tilerowid])) {
-                $ordered[$tilerowid] = $tiles[$tilerowid];
-            }
-        }
-        // Tiles added to the revision after the order was frozen are impossible (revisions in use never change), but a
-        // missing order (preview) falls back to the authored order.
-        foreach ($tiles as $id => $tile) {
-            if (!isset($ordered[$id])) {
-                $ordered[$id] = $tile;
-            }
-        }
         $tiledata = [];
-        foreach ($ordered as $tile) {
-            $url = media::get_url($context, media::AREA_TILE, (int) $tile->id);
+        foreach (self::effective_order((int) $qrev->id, $tileorder) as $index => $tilerowid) {
+            $tile = $tiles[$tilerowid];
+            if ($attemptid) {
+                $url = self::tile_audio_url($context, $attemptid, $slot, $index + 1, (int) $tile->id);
+            } else {
+                $url = media::get_url($context, media::AREA_TILE, (int) $tile->id);
+            }
             $tiledata[] = [
-                'id' => (int) $tile->id,
+                'id' => $index + 1,
                 'label' => $tile->label,
                 'audiourl' => $url ? $url->out(false) : '',
             ];
@@ -1198,6 +1218,105 @@ final class questions {
             'tiles' => $tiledata,
             'prompturl' => $prompt ? $prompt->out(false) : '',
         ];
+    }
+
+    /**
+     * The tile row ids of a revision in display order: the session's frozen order, then (defensively) any tile it lacks
+     * in authored order. A tile's token, the only tile reference the browser ever sees, is its 1-based position here.
+     *
+     * @param int $qrevid revision id
+     * @param int[] $tileorder tile row ids in display order ([] = authored order)
+     * @return int[] tile row ids, 0-based
+     */
+    public static function effective_order(int $qrevid, array $tileorder): array {
+        $tiles = self::get_tiles($qrevid);
+        $order = [];
+        foreach ($tileorder as $tilerowid) {
+            if (isset($tiles[(int) $tilerowid]) && !in_array((int) $tilerowid, $order, true)) {
+                $order[] = (int) $tilerowid;
+            }
+        }
+        foreach (array_keys($tiles) as $tilerowid) {
+            if (!in_array((int) $tilerowid, $order, true)) {
+                $order[] = (int) $tilerowid;
+            }
+        }
+        return $order;
+    }
+
+    /**
+     * Browser tokens to tile row ids (gapid => token becomes gapid => tile row id; empty gaps are dropped).
+     *
+     * @param int $qrevid revision id
+     * @param int[] $tileorder the display order the tokens refer to
+     * @param array $answer gapid => token (1-based)
+     * @return array gapid => tile row id
+     * @throws moodle_exception errorbadanswer for a token that is not a tile
+     */
+    public static function tokens_to_rows(int $qrevid, array $tileorder, array $answer): array {
+        $order = self::effective_order($qrevid, $tileorder);
+        $rows = [];
+        foreach ($answer as $gapid => $token) {
+            if ($token === null || $token === '' || (int) $token === 0) {
+                continue;
+            }
+            $index = (int) $token - 1;
+            if (!isset($order[$index])) {
+                throw new moodle_exception('errorbadanswer', 'mod_missingphrase');
+            }
+            $rows[(string) $gapid] = $order[$index];
+        }
+        return $rows;
+    }
+
+    /**
+     * Tile row ids to browser tokens (the reverse of tokens_to_rows(); unknown rows are dropped).
+     *
+     * @param int $qrevid revision id
+     * @param int[] $tileorder display order
+     * @param array $answer gapid => tile row id
+     * @return array gapid => token
+     */
+    public static function rows_to_tokens(int $qrevid, array $tileorder, array $answer): array {
+        $positions = array_flip(self::effective_order($qrevid, $tileorder));
+        $tokens = [];
+        foreach ($answer as $gapid => $tilerowid) {
+            if (isset($positions[(int) $tilerowid])) {
+                $tokens[(string) $gapid] = $positions[(int) $tilerowid] + 1;
+            }
+        }
+        return $tokens;
+    }
+
+    /**
+     * URL of a tile recording for a session, addressed by attempt, slot and token (never by tile row id).
+     *
+     * @param context_module $context module context
+     * @param int $attemptid session
+     * @param int $slot slot
+     * @param int $token tile token
+     * @param int $tilerowid the tile row behind the token (to find the file)
+     * @return moodle_url|null
+     */
+    public static function tile_audio_url(
+        context_module $context,
+        int $attemptid,
+        int $slot,
+        int $token,
+        int $tilerowid
+    ): ?\moodle_url {
+        $file = media::get_file($context, media::AREA_TILE, $tilerowid);
+        if (!$file) {
+            return null;
+        }
+        return \moodle_url::make_pluginfile_url(
+            $context->id,
+            media::COMPONENT,
+            media::AREA_TILEAUDIO,
+            $attemptid,
+            '/' . $slot . '/' . $token . '/',
+            $file->get_filename()
+        );
     }
 
     /**
@@ -1256,22 +1375,53 @@ final class questions {
     }
 
     /**
-     * Tiles that are interchangeable because they carry exactly the same label (a word repeated in the sentence).
+     * Tiles that are interchangeable: exactly the same label AND the same recording (content hash), i.e. a word
+     * repeated in the sentence. A distractor that only looks the same (another recording) is never equivalent.
      *
      * @param int $qrevid revision id
-     * @return array stable tileid => the first stable tileid with the same label
+     * @return array stable tileid => the first stable tileid with the same label and recording
      */
     public static function get_equivalent_tiles(int $qrevid): array {
+        global $DB;
+        $tiles = self::get_tiles($qrevid);
+        $hashes = [];
+        if ($tiles) {
+            [$in, $params] = $DB->get_in_or_equal(array_keys($tiles));
+            $hashes = $DB->get_records_sql_menu(
+                "SELECT itemid, contenthash
+                   FROM {files}
+                  WHERE component = ? AND filearea = ? AND filename <> '.' AND itemid $in",
+                array_merge([media::COMPONENT, media::AREA_TILE], $params)
+            );
+        }
         $first = [];
         $result = [];
-        foreach (self::get_tiles($qrevid) as $tile) {
-            $label = (string) $tile->label;
-            if (!isset($first[$label])) {
-                $first[$label] = (string) $tile->tileid;
+        foreach ($tiles as $tile) {
+            $key = (string) $tile->label . "\0" . ($hashes[$tile->id] ?? '');
+            if (!isset($first[$key])) {
+                $first[$key] = (string) $tile->tileid;
             }
-            $result[(string) $tile->tileid] = $first[$label];
+            $result[(string) $tile->tileid] = $first[$key];
         }
         return $result;
+    }
+
+    /**
+     * Labels used by more than one tile of a spec (for an authoring warning: learners cannot tell such tiles apart by
+     * sight, and they are only interchangeable when their recordings are identical too).
+     *
+     * @param stdClass $spec spec (tiles with label)
+     * @return string[] the repeated labels
+     */
+    public static function duplicate_labels(stdClass $spec): array {
+        $count = [];
+        foreach ($spec->tiles as $tile) {
+            $label = trim((string) ($tile->label ?? ''));
+            if ($label !== '') {
+                $count[$label] = ($count[$label] ?? 0) + 1;
+            }
+        }
+        return array_keys(array_filter($count, fn($n) => $n > 1));
     }
 
     /**
@@ -1286,6 +1436,7 @@ final class questions {
      * @param stdClass $qrev revision
      * @param array $mapping submitted gapid => stable tileid
      * @param array $evaluation evaluator::evaluate() result
+     * @param int[] $tileorder display order the tile tokens refer to ([] = authored order)
      * @return array keys fullycorrect, correctgaps, totalgaps, fraction, earned, weight, classification, gaps,
      *     submittedsentence, modelsentence, ismodelanswer, fullurl, feedback, hint
      */
@@ -1294,14 +1445,16 @@ final class questions {
         stdClass $instance,
         stdClass $qrev,
         array $mapping,
-        array $evaluation
+        array $evaluation,
+        array $tileorder = []
     ): array {
         $tiles = self::get_tiles((int) $qrev->id);
+        $positions = array_flip(self::effective_order((int) $qrev->id, $tileorder));
         $labels = [];
         $rowids = [];
         foreach ($tiles as $tile) {
             $labels[$tile->tileid] = $tile->label;
-            $rowids[$tile->tileid] = (int) $tile->id;
+            $rowids[$tile->tileid] = $positions[(int) $tile->id] + 1;
         }
         $canonical = self::get_answer($qrev);
         $modelmapping = $canonical;

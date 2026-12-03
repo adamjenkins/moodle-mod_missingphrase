@@ -67,7 +67,8 @@ class preview_submit extends player_api {
         if (!$qrev || (int) $qrev->questionid !== (int) $question->id) {
             throw new moodle_exception('errorquestionnotinactivity', 'mod_missingphrase');
         }
-        $mapping = questions::to_stable_mapping($qrev, self::decode_answer($params['answer']), true);
+        $rows = questions::tokens_to_rows((int) $qrev->id, [], self::decode_answer($params['answer']));
+        $mapping = questions::to_stable_mapping($qrev, $rows, true);
         $evaluation = questions::evaluate($qrev, $mapping, (int) $instance->scoring);
         return ['feedback' => self::clean_feedback(
             questions::feedback_data($context, $instance, $qrev, $mapping, $evaluation)
