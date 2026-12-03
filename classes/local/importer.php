@@ -246,7 +246,11 @@ final class importer {
                 return [];
             }
             $name = (string) $stat['name'];
-            $check = self::check_entry_name($name);
+            // The name as stored, before libzip decodes it: an entry without the UTF-8 flag is read as CP437, which
+            // turns control bytes into printable characters (0x01 becomes U+263A), and libzip versions differ on
+            // when they write that flag. Control bytes are refused in either form.
+            $rawname = (string) $zip->getNameIndex($i, \ZipArchive::FL_UNCHANGED | \ZipArchive::FL_ENC_RAW);
+            $check = preg_match('/[\x00-\x1F\x7F]/', $rawname) ? 'importerror_badpath' : self::check_entry_name($name);
             if ($check !== null) {
                 $state->errors[] = ['code' => $check, 'a' => clean_param($name, PARAM_NOTAGS)];
                 continue;

@@ -103,6 +103,34 @@ final class importer_test extends \advanced_testcase {
     }
 
     /**
+     * Build a ZIP byte by byte, so each entry name is stored exactly as given on every libzip version.
+     *
+     * Entries are stored uncompressed. With the UTF-8 flag (general purpose bit 11) libzip reads the names as UTF-8;
+     * without it, as CP437.
+     *
+     * @param array $entries entry name => content
+     * @param bool $utf8flag whether to set the UTF-8 flag on every entry
+     * @return string the ZIP's bytes
+     */
+    private function raw_zip(array $entries, bool $utf8flag): string {
+        $flags = $utf8flag ? 0x0800 : 0;
+        $data = '';
+        $central = '';
+        foreach ($entries as $name => $content) {
+            $name = (string) $name;
+            $offset = strlen($data);
+            // Version, flags, method (stored), time, date (1980-01-01), CRC-32, sizes, name length, extra length.
+            $size = strlen($content);
+            $common = pack('vvvvvVVVvv', 20, $flags, 0, 0, 0x21, crc32($content), $size, $size, strlen($name), 0);
+            $data .= pack('V', 0x04034b50) . $common . $name . $content;
+            // Made by MS-DOS, then comment length, disk, internal and external attributes, local header offset.
+            $central .= pack('Vv', 0x02014b50, 20) . $common . pack('vvvVV', 0, 0, 0, 0, $offset) . $name;
+        }
+        $end = pack('VvvvvVVv', 0x06054b50, 0, 0, count($entries), count($entries), strlen($central), strlen($data), 0);
+        return $data . $central . $end;
+    }
+
+    /**
      * A recording: the generator's MP3 with a distinct trailer.
      *
      * @param string $tag distinguishing text
@@ -375,10 +403,13 @@ final class importer_test extends \advanced_testcase {
         $this->setup_activity();
         $this->assertSame($code, importer::check_entry_name($name));
         $this->assertNull(importer::check_entry_name('audio/001-prompt.mp3'));
-        $zip = $this->make_zip([$name => $this->mp3(), 'ok.mp3' => $this->mp3()]);
-        $staged = importer::stage($this->upload(['hostile.zip' => $zip]));
-        $this->assertSame(0, $staged['stageid']);
-        $this->assertContains($code, $this->codes($staged['errors']));
+        // Hand-built, so the name reaches the importer byte for byte, with the UTF-8 flag and without it (CP437).
+        foreach ([true, false] as $utf8flag) {
+            $zip = $this->raw_zip([$name => $this->mp3(), 'ok.mp3' => $this->mp3()], $utf8flag);
+            $staged = importer::stage($this->upload(['hostile.zip' => $zip]));
+            $this->assertSame(0, $staged['stageid'], $utf8flag ? 'UTF-8 flag' : 'no UTF-8 flag');
+            $this->assertContains($code, $this->codes($staged['errors']));
+        }
     }
 
     public function test_symlinks_duplicates_and_encrypted_entries_are_refused(): void {
