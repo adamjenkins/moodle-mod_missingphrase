@@ -409,9 +409,12 @@
 
 .missingphrase-tile {
     display: flex;
+    flex: 0 1 auto;
     align-items: center;
     gap: 0.6rem;
-    min-width: 9rem;
+    /* Sized by the label: never wider than the bank, so a tile that does not fit beside another takes its own row. */
+    min-width: 0;
+    max-width: 100%;
     padding: 0.5rem 0.75rem;
     border: 2px solid var(--bs-border-color);
     border-radius: 1rem;
@@ -448,6 +451,10 @@
 
 .missingphrase-tile-main {
     flex: 1 1 auto;
+    /* A long phrase wraps inside its tile instead of running out of it. */
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
     min-height: 2.9rem;
     padding: 0 0.5rem;
     border: 0;
@@ -732,10 +739,6 @@
         font-size: 1.5rem;
     }
 
-    .missingphrase-tile {
-        min-width: 0;
-        flex: 1 1 8rem;
-    }
 
     .missingphrase-tile-main {
         font-size: 1.25rem;
