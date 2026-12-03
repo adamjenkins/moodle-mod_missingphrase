@@ -463,9 +463,24 @@ final class importer_test extends \advanced_testcase {
         // Hand-built, so the name reaches the importer byte for byte, with the UTF-8 flag and without it (CP437).
         foreach ([true, false] as $utf8flag) {
             $zip = $this->raw_zip([$name => $this->mp3(), 'ok.mp3' => $this->mp3()], $utf8flag);
+            // Older libzip (1.7.3, as on Ubuntu 24.04) will not open an archive whose UTF-8-flagged name holds a control
+            // byte: open() returns ZIP_ER_INCONS, so the importer refuses the whole archive as unreadable before any
+            // entry is read. That is still a refusal. Newer libzip opens it, and the name check must catch the entry.
+            $path = make_request_directory() . '/probe.zip';
+            file_put_contents($path, $zip);
+            $probe = new \ZipArchive();
+            $opened = $probe->open($path, \ZipArchive::RDONLY);
+            if ($opened === true) {
+                $probe->close();
+            }
+            $control = preg_match('/[\x00-\x1F\x7F]/', $name) === 1;
+            $expected = $control && $opened === \ZipArchive::ER_INCONS ? 'importerror_badzip' : $code;
             $staged = importer::stage($this->upload(['hostile.zip' => $zip]));
-            $this->assertSame(0, $staged['stageid'], $utf8flag ? 'UTF-8 flag' : 'no UTF-8 flag');
-            $this->assertContains($code, $this->codes($staged['errors']));
+            $codes = $this->codes($staged['errors']);
+            $context = ($utf8flag ? 'UTF-8 flag' : 'no UTF-8 flag') . ', libzip ' . \ZipArchive::LIBZIP_VERSION
+                . ', open() = ' . var_export($opened, true) . ', codes: ' . implode(', ', $codes);
+            $this->assertSame(0, $staged['stageid'], $context);
+            $this->assertContains($expected, $codes, $context);
         }
     }
 
