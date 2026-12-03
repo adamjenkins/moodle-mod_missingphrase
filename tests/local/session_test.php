@@ -362,6 +362,11 @@ final class session_test extends \advanced_testcase {
         $this->assertSame(2, $data['draftrev']);
         $this->assertSame(0, $DB->count_records('missingphrase_response'));
 
+        // A draft for a later question (not reached yet) is not saved.
+        $ahead = $session->save_draft(1, ['g1' => (int) $questions[1]->tiles['hongi']->id], 0);
+        $this->assertFalse($ahead['saved']);
+        $this->assertFalse($DB->record_exists('missingphrase_draft', ['attemptid' => $session->get_id(), 'slot' => 1]));
+
         // A bad draft is refused.
         try {
             $session->save_draft(0, ['g1' => (int) $questions[1]->tiles['hongi']->id], 2);

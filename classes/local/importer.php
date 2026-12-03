@@ -1109,12 +1109,14 @@ final class importer {
                 foreach ($item['alts'] as $alt) {
                     self::require_staged($files, $alt['fullaudio']);
                 }
-                if ($item['editable']) {
+                // The reviewer's choice wins: a manifest status can only keep a question back as a draft, never
+                // publish one the reviewer chose not to publish.
+                if ($item['editable'] || !$publish) {
                     $status = questions::STATUS_DRAFT;
                 } else if ($item['status'] !== null) {
                     $status = (int) $item['status'];
                 } else {
-                    $status = $publish ? questions::STATUS_PUBLISHED : questions::STATUS_DRAFT;
+                    $status = questions::STATUS_PUBLISHED;
                 }
                 $spec = self::item_to_spec($item, $files, $status);
                 $existing = questions::get_question_by_qid((int) $instance->id, $item['qid']);

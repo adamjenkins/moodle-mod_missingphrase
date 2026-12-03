@@ -567,7 +567,7 @@ class session {
 
     /**
      * Save a draft mapping for resume. Never scored. A stale request (its draftrev is older than the stored one) and a
-     * request for a submitted slot or a finished session change nothing.
+     * request for a submitted slot, a slot other than the current one or a finished session change nothing.
      *
      * @param int $slot 0-based slot
      * @param array $answer gapid => tile row id (gaps may be empty)
@@ -579,7 +579,7 @@ class session {
         $qrev = $this->get_slot_revision($slot);
         $stored = $this->get_draft($slot);
         $current = ['saved' => false, 'draftrev' => $stored['draftrev'] ?? 0, 'answer' => $stored['answer'] ?? []];
-        if ($this->is_finished() || $this->get_response($slot)) {
+        if ($this->is_finished() || $this->get_response($slot) || $slot !== $this->get_position()) {
             return $current;
         }
         if ($stored && $draftrev < $stored['draftrev']) {
@@ -1309,17 +1309,29 @@ class session {
     // Deletion.
 
     /**
-     * Delete sessions with their responses, gap rows, drafts and play counts.
+     * Delete sessions with their responses, gap rows, drafts and play counts. Large lists are deleted in chunks, so a
+     * heavily used activity stays below the database's limit on bound parameters.
      *
      * @param int[] $attemptids attempt ids
      * @return void
      */
     public static function delete_attempts(array $attemptids): void {
         global $DB;
-        if (!$attemptids) {
-            return;
+        foreach (array_chunk(array_values($attemptids), 1000) as $chunk) {
+            [$in, $params] = $DB->get_in_or_equal($chunk);
+            self::delete_attempt_chunk($in, $params);
         }
-        [$in, $params] = $DB->get_in_or_equal(array_values($attemptids));
+    }
+
+    /**
+     * Delete one chunk of sessions and the rows that hang off them.
+     *
+     * @param string $in the IN or = fragment from get_in_or_equal()
+     * @param array $params its parameters
+     * @return void
+     */
+    private static function delete_attempt_chunk(string $in, array $params): void {
+        global $DB;
         $DB->delete_records_select(
             'missingphrase_respgap',
             "responseid IN (SELECT id FROM {missingphrase_response} WHERE attemptid $in)",

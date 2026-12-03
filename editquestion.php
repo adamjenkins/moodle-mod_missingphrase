@@ -114,7 +114,7 @@ if ($data = $mform->get_data()) {
             $type = \core\output\notification::NOTIFY_WARNING;
         }
         $next = $listurl;
-        if (optional_param('savecontinue', '', PARAM_RAW) !== '') {
+        if (optional_param('savecontinue', false, PARAM_BOOL)) {
             $next = new moodle_url('/mod/missingphrase/editquestion.php', ['id' => $cm->id, 'questionid' => $savedid]);
         }
         redirect($next, $message, null, $type);

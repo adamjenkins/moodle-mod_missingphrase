@@ -354,8 +354,14 @@ final class lib_test extends \advanced_testcase {
         $other = (int) $session->get_slot_revision(1)->id;
         $userid = (int) $student->id;
 
+        // A prompt of a revision in the learner's session is served; another learner's request is refused.
         $this->assertTrue(missingphrase_can_serve_answer_audio($cm, media::AREA_PROMPT, $qrevid, $userid));
-        $this->assertTrue(missingphrase_can_serve_answer_audio($cm, media::AREA_TILE, 1, $userid));
+        $this->assertFalse(missingphrase_can_serve_answer_audio($cm, media::AREA_PROMPT, $qrevid, $userid + 1000));
+        // Tile recordings are never served by tile row id: row ids run in authored order (the tileaudio area is used).
+        foreach (questions::get_tiles($qrevid) as $tile) {
+            $this->assertFalse(missingphrase_can_serve_answer_audio($cm, media::AREA_TILE, (int) $tile->id, $userid));
+        }
+        $this->assertTrue(missingphrase_can_serve_answer_audio($cm, media::AREA_MASCOT, 0, $userid));
         $this->assertFalse(missingphrase_can_serve_answer_audio($cm, media::AREA_FULL, $qrevid, $userid));
 
         // Slot 0 is question 001 (no shuffling): a single gap, toa correct. Any submission opens its recording.
@@ -383,6 +389,14 @@ final class lib_test extends \advanced_testcase {
         $this->assertFalse($this->serve($course, $cm, $context, media::AREA_PROMPT, $otherqrev, $file->get_filename()));
         // A missing file is not found.
         $this->assertFalse($this->serve($course, $cm, $context, media::AREA_TILE, 0, 'none.mp3'));
+        // A learner cannot fetch a real tile recording by its row id, nor the prompt of a question not in a session.
+        $qrevid = (int) questions::get_question_by_qid((int) $cm->instance, '001')->currentrevid;
+        foreach (questions::get_tiles($qrevid) as $tile) {
+            $file = media::get_file($context, media::AREA_TILE, (int) $tile->id);
+            $this->assertFalse($this->serve($course, $cm, $context, media::AREA_TILE, (int) $tile->id, $file->get_filename()));
+        }
+        $prompt = media::get_file($context, media::AREA_PROMPT, $qrevid);
+        $this->assertFalse($this->serve($course, $cm, $context, media::AREA_PROMPT, $qrevid, $prompt->get_filename()));
         // A course context is not served.
         $this->assertFalse($this->serve($course, $cm, \context_course::instance($course->id), 'prompt', 1, 'x.mp3'));
     }

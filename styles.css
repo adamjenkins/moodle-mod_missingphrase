@@ -822,3 +822,13 @@
     max-width: 100%;
     overflow-x: auto;
 }
+
+/* Reports: a filter with a long option (a long question sentence) shrinks to the card on a phone. */
+.missingphrase-report-filters form > div {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.missingphrase-report-filters .form-select {
+    max-width: 100%;
+}

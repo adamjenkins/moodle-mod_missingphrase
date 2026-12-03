@@ -102,7 +102,7 @@
                                 {{#title}}<div class="fw-bold">{{title}}</div>{{/title}}
                                 <div {{#lang}}lang="{{lang}}"{{/lang}}>{{sentence}}</div>
                                 {{#haslearnerdata}}
-                                    <span class="badge bg-info text-dark">{{#str}} haslearnerdata, mod_missingphrase {{/str}}</span>
+                                    <span class="badge bg-info text-white">{{#str}} haslearnerdata, mod_missingphrase {{/str}}</span>
                                     <span class="small text-muted">{{#str}} revisionn, mod_missingphrase, {{revnum}} {{/str}}</span>
                                 {{/haslearnerdata}}
                             </td>
@@ -112,7 +112,7 @@
                                 {{#isplayable}}<span class="badge bg-success">{{#str}} statuspublished, mod_missingphrase {{/str}}</span>{{/isplayable}}
                                 {{^isplayable}}
                                     {{#ispublished}}<span class="badge bg-warning text-dark">{{#str}} statusnotready, mod_missingphrase {{/str}}</span>{{/ispublished}}
-                                    {{^ispublished}}<span class="badge bg-secondary">{{#str}} statusdraft, mod_missingphrase {{/str}}</span>{{/ispublished}}
+                                    {{^ispublished}}<span class="badge bg-secondary text-dark">{{#str}} statusdraft, mod_missingphrase {{/str}}</span>{{/ispublished}}
                                 {{/isplayable}}
                                 {{#hasproblems}}
                                     <ul class="small text-danger mb-0 ps-3 mt-1">

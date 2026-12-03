@@ -272,6 +272,7 @@ class provider implements
                 'weight' => (float) $response->weight,
                 'earned' => (float) $response->earned,
                 'matchedanswer' => (string) $response->matchedanswer,
+                'requestkey' => (string) $response->requestkey,
                 'firstexposure' => transform::yesno($response->firstexposure),
                 'timesubmitted' => transform::datetime($response->timesubmitted),
                 'gaps' => $gaps,
@@ -329,6 +330,20 @@ class provider implements
             ];
         }
 
+        // The tile order the learner saw, as labels per question, and the session a revision session came from.
+        $orders = questions::decode($attempt->tileorder);
+        $tileorder = [];
+        foreach ($layout as $slot => $item) {
+            $qrevid = (int) ($item['qrevid'] ?? 0);
+            $tiles = questions::get_tiles($qrevid);
+            $order = questions::effective_order($qrevid, array_map('intval', (array) ($orders[$slot] ?? [])));
+            $tileorder[] = array_values(array_map(fn($rowid) => $tiles[$rowid]->label, $order));
+        }
+        $sourceattemptnum = $attempt->sourceattemptid
+            ? $DB->get_field('missingphrase_attempt', 'attemptnum', ['id' => $attempt->sourceattemptid])
+            : false;
+        $sourceattemptnum = $sourceattemptnum === false ? null : (int) $sourceattemptnum;
+
         return (object) [
             'sessiontype' => (int) $attempt->sessiontype === session::TYPE_REVISION
                 ? get_string('privacy:typerevision', 'mod_missingphrase')
@@ -341,6 +356,9 @@ class provider implements
                 $layout
             )),
             'skipped' => array_map(fn($slot) => (int) $slot + 1, questions::decode($attempt->skipped)),
+            'currentquestion' => (int) $attempt->currentslot + 1,
+            'tileorder' => $tileorder,
+            'sourceattemptnum' => $sourceattemptnum,
             'scoring' => (int) $attempt->scoring === instance_settings::SCORING_PARTIAL
                 ? get_string('scoringpartial', 'mod_missingphrase')
                 : get_string('scoringwhole', 'mod_missingphrase'),

@@ -78,14 +78,14 @@ class question_form extends \moodleform {
         $custom = $this->_customdata;
 
         // Slot counts: the initial value, or the posted one plus what an "add" button asked for. Buttons are read as
-        // PARAM_RAW: PARAM_INT would clean their label to 0.
+        // PARAM_BOOL: any non-empty button label cleans to true (PARAM_INT would clean it to 0).
         $tileslots = optional_param('tileslots', (int) ($custom['tileslots'] ?? 4), PARAM_INT);
-        if (optional_param('addtiles', '', PARAM_RAW) !== '') {
+        if (optional_param('addtiles', false, PARAM_BOOL)) {
             $tileslots += self::TILES_STEP;
         }
         $this->tileslots = max(2, min(instance_settings::max_tiles(), $tileslots));
         $altslots = optional_param('altslots', (int) ($custom['altslots'] ?? 1), PARAM_INT);
-        if (optional_param('addalt', '', PARAM_RAW) !== '') {
+        if (optional_param('addalt', false, PARAM_BOOL)) {
             $altslots++;
         }
         $this->altslots = max(1, min(self::ALTS_MAX, $altslots));
@@ -145,6 +145,7 @@ class question_form extends \moodleform {
         $mform->setType('notes', PARAM_TEXT);
         $mform->addHelpButton('notes', 'teachernotes', 'mod_missingphrase');
         $mform->addElement('text', 'weight', get_string('weight', 'mod_missingphrase'), ['size' => 6]);
+        // Kept as text so validation() can name a bad value; PARAM_FLOAT would silently turn it into 0.
         $mform->setType('weight', PARAM_RAW_TRIMMED);
         $mform->setDefault('weight', '1');
         $mform->addHelpButton('weight', 'weight', 'mod_missingphrase');

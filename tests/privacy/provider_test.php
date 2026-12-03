@@ -225,6 +225,14 @@ final class provider_test extends \core_privacy\tests\provider_testcase {
         $this->assertSame(get_string('privacy:statefinished', 'mod_missingphrase'), $finished->state);
         $this->assertSame(get_string('privacy:typefull', 'mod_missingphrase'), $finished->sessiontype);
         $this->assertSame(['001', '002'], $finished->questionids);
+        // Every declared field is exported: the tile order as labels, the current question and the source session.
+        $this->assertCount(2, $finished->tileorder);
+        $firstorder = $finished->tileorder[0];
+        sort($firstorder);
+        $this->assertSame(['hongi', 'toa'], $firstorder);
+        $this->assertNull($finished->sourceattemptnum);
+        $this->assertIsInt($finished->currentquestion);
+        $this->assertIsString($finished->responses[0]->requestkey);
         $this->assertCount(2, $finished->responses);
         $this->assertSame('Ka haere au ki te hongi ānaianei.', $finished->responses[0]->submittedsentence);
         $this->assertSame('Ka toa au ki te haere ānaianei.', $finished->responses[1]->submittedsentence);

@@ -54,7 +54,7 @@ if (!$count) {
     redirect($listurl, get_string('exportnothing', 'mod_missingphrase'), null, \core\output\notification::NOTIFY_WARNING);
 }
 
-$sesskey = optional_param('sesskey', '', PARAM_RAW);
+$sesskey = optional_param('sesskey', '', PARAM_ALPHANUM);
 if ($sesskey !== '' && confirm_sesskey($sesskey)) {
     // Building the ZIP is work: only from this site's own button or link.
     \core\session\manager::write_close();

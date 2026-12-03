@@ -195,6 +195,41 @@ final class importer_test extends \advanced_testcase {
         $this->assertSame(['toa', 'haere', 'ki'], $tileids);
     }
 
+    public function test_manifest_status_never_overrides_an_unticked_publish(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        $source = new \ZipArchive();
+        $this->assertTrue($source->open($CFG->dirroot . '/mod/missingphrase/tests/fixtures/import_manifest.zip'));
+        $entries = [];
+        for ($i = 0; $i < $source->numFiles; $i++) {
+            $entries[$source->getNameIndex($i)] = $source->getFromIndex($i);
+        }
+        $source->close();
+        // A status column: 001 says published, 002 says draft.
+        // The fixture uses CRLF line ends: split on them so the column goes before the CR.
+        $lines = preg_split('/\r?\n/', rtrim($entries['questions.csv'], "\r\n"));
+        $lines[0] .= ',status';
+        $lines[1] .= ',published';
+        $lines[2] .= ',draft';
+        $entries['questions.csv'] = implode("\r\n", $lines) . "\r\n";
+        $zip = $this->make_zip($entries);
+
+        $cases = [
+            0 => ['001' => questions::STATUS_DRAFT, '002' => questions::STATUS_DRAFT],
+            1 => ['001' => questions::STATUS_PUBLISHED, '002' => questions::STATUS_DRAFT],
+        ];
+        foreach ($cases as $publish => $expected) {
+            [$instance, $context] = $this->setup_activity();
+            [$staged, $plan] = $this->check($instance, ['set.zip' => $zip]);
+            $this->assertFalse($plan['blocked'], json_encode([$plan['errors'], array_column($plan['items'], 'errors')]));
+            importer::apply($context, $instance, $staged['stageid'], $plan, importer::MODE_APPEND, (bool) $publish);
+            foreach ($expected as $qid => $status) {
+                $question = questions::get_question_by_qid((int) $instance->id, (string) $qid);
+                $this->assertSame($status, (int) $question->status, "publish={$publish} qid={$qid}");
+            }
+        }
+    }
+
     public function test_filename_matching_makes_drafts_and_preselects_the_marked_tile(): void {
         $this->resetAfterTest();
         [$instance, $context] = $this->setup_activity();

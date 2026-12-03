@@ -354,7 +354,7 @@ class report_tables {
             ->column('latestpct', self::str('report_latestresult'), true);
         $graded = instance_settings::is_graded($this->data_instance());
         if ($graded) {
-            $table->column('grade', get_string('grade'), true);
+            $table->column('grade', get_string('gradenoun'), true);
         }
         $table->column('lastactivity', self::str('report_lastactivity'));
 

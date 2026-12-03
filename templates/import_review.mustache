@@ -153,7 +153,7 @@
                     <h3 class="h5 card-title" id="missingphrase-importitem-{{index}}">
                         {{#str}} importquestionheading, mod_missingphrase, {{qid}} {{/str}}
                         {{#statenew}}<span class="badge bg-success ms-2">{{#str}} importstatenew, mod_missingphrase {{/str}}</span>{{/statenew}}
-                        {{#stateupdate}}<span class="badge bg-info text-dark ms-2">{{#str}} importstateupdate, mod_missingphrase {{/str}}</span>{{/stateupdate}}
+                        {{#stateupdate}}<span class="badge bg-info text-white ms-2">{{#str}} importstateupdate, mod_missingphrase {{/str}}</span>{{/stateupdate}}
                         {{#stateconflict}}<span class="badge bg-danger ms-2">{{#str}} importstateconflict, mod_missingphrase {{/str}}</span>{{/stateconflict}}
                     </h3>
                     {{#title}}<p class="mb-1">{{title}}</p>{{/title}}
@@ -191,7 +191,7 @@
                     {{#hassentence}}
                         <p class="mb-2">
                             <span class="fw-bold">{{#str}} sentencetemplate, mod_missingphrase {{/str}}:</span>
-                            <span {{#lang}}lang="{{lang}}"{{/lang}}>{{#segments}}{{#isgap}}<span class="badge bg-secondary missingphrase-gapmarker">{{#str}} gapn, mod_missingphrase, {{number}} {{/str}}</span>{{/isgap}}{{^isgap}}{{text}}{{/isgap}}{{/segments}}</span>
+                            <span {{#lang}}lang="{{lang}}"{{/lang}}>{{#segments}}{{#isgap}}<span class="badge bg-secondary text-dark missingphrase-gapmarker">{{#str}} gapn, mod_missingphrase, {{number}} {{/str}}</span>{{/isgap}}{{^isgap}}{{text}}{{/isgap}}{{/segments}}</span>
                         </p>
                     {{/hassentence}}
 

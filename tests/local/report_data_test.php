@@ -525,7 +525,8 @@ final class report_data_test extends \advanced_testcase {
      */
     public function test_templates_render(): void {
         global $PAGE;
-        $this->setup_activity();
+        // Graded, so the learners table has its grade column too.
+        $this->setup_activity(['grade' => 10]);
         $question = $this->three_gap();
         $user = $this->learner(['firstname' => 'Aroha', 'lastname' => 'Ngata']);
         $this->answer($user, ['002' => 'g1:toa|g2:ki|g3:haere']);
@@ -560,6 +561,7 @@ final class report_data_test extends \advanced_testcase {
         }
         $all = implode("\n", $html);
         $this->assertStringNotContainsString('[[', $all);
+        $this->assertStringContainsString('>' . get_string('gradenoun') . '<', $all);
         $this->assertStringContainsString('Ka toa au ki te haere ānaianei.', $all);
         $this->assertStringContainsString('Aroha Ngata', $all);
         $this->assertStringContainsString(get_string('report_classwrongorder', 'mod_missingphrase'), $all);

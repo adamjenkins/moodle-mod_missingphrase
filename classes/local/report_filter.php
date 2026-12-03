@@ -70,8 +70,8 @@ class report_filter {
      */
     public static function from_request(): self {
         $filter = new self();
-        $filter->fromdate = self::clean_date(optional_param('from', '', PARAM_RAW_TRIMMED));
-        $filter->todate = self::clean_date(optional_param('to', '', PARAM_RAW_TRIMMED));
+        $filter->fromdate = self::clean_date(optional_param('from', '', PARAM_ALPHANUMEXT));
+        $filter->todate = self::clean_date(optional_param('to', '', PARAM_ALPHANUMEXT));
         $filter->questionid = max(0, optional_param('questionid', 0, PARAM_INT));
         $filter->qrevid = max(0, optional_param('qrevid', 0, PARAM_INT));
         $filter->set_choices(

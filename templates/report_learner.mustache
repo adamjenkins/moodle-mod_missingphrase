@@ -61,7 +61,7 @@
     {{#sessions}}
     <section class="card mb-3 missingphrase-report-session" aria-labelledby="missingphrase-session-{{id}}">
         <div class="card-body">
-            <h4 class="h5" id="missingphrase-session-{{id}}">{{typelabel}} <span class="badge bg-secondary">{{statelabel}}</span></h4>
+            <h4 class="h5" id="missingphrase-session-{{id}}">{{typelabel}} <span class="badge bg-secondary text-dark">{{statelabel}}</span></h4>
             <p class="small mb-2">
                 {{#str}} report_sessionstarted, mod_missingphrase, {{timestart}} {{/str}}
                 {{#timefinish}}&middot; {{#str}} report_sessionfinished, mod_missingphrase, {{timefinish}} {{/str}}{{/timefinish}}

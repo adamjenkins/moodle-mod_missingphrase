@@ -350,6 +350,9 @@ function missingphrase_pluginfile($course, $cm, $context, $filearea, $args, $for
         if (!$file) {
             return false;
         }
+        if (!in_array(strtolower(pathinfo($file->get_filename(), PATHINFO_EXTENSION)), media::AUDIO_TYPES, true)) {
+            $forcedownload = true;
+        }
         send_stored_file($file, DAYSECS, 0, $forcedownload, $options);
     }
 
@@ -408,18 +411,43 @@ function missingphrase_session_tile_row($cm, int $attemptid, int $slot, int $tok
 }
 
 /**
- * Whether a learner may hear a recording from this file area: the complete-sentence recordings (full, altfull) reveal
- * the answer, so they are served only after the learner submitted a response for that revision. Other areas: true.
+ * Whether a learner may hear a recording from this file area. The complete-sentence recordings (full, altfull) reveal
+ * the answer, so they are served only after the learner submitted a response for that revision. A prompt is served only
+ * for a revision in one of the learner's own sessions, so drafts and unpublished questions stay hidden. Tile recordings
+ * are never served by tile row id, because row ids run in authored order: learners hear them through the tileaudio
+ * area, addressed by session token. Mascots: true.
  * Staff (managequestions or viewreports) are not checked here; the caller lets them through.
  *
  * @param stdClass|cm_info $cm course module
  * @param string $filearea file area
- * @param int $itemid file item id (revision id for full, alternative id for altfull)
+ * @param int $itemid file item id (revision id for prompt and full, alternative id for altfull)
  * @param int $userid learner
  * @return bool
  */
 function missingphrase_can_serve_answer_audio($cm, string $filearea, int $itemid, int $userid): bool {
     global $DB;
+    if ($filearea === media::AREA_TILE) {
+        return false;
+    }
+    if ($filearea === media::AREA_PROMPT) {
+        if (!$userid) {
+            return false;
+        }
+        $layouts = $DB->get_fieldset_select(
+            'missingphrase_attempt',
+            'layout',
+            'missingphraseid = ? AND userid = ?',
+            [$cm->instance, $userid]
+        );
+        foreach ($layouts as $layout) {
+            foreach ((array) questions::decode($layout) as $entry) {
+                if ((int) ($entry['qrevid'] ?? 0) === $itemid) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
     if (!in_array($filearea, [media::AREA_FULL, media::AREA_ALTFULL], true)) {
         return true;
     }

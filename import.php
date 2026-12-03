@@ -107,7 +107,7 @@ function missingphrase_import_read_choices(array $plan): array {
 if ($step === 'review' || $step === 'confirm') {
     require_sesskey();
     $stageid = required_param('stage', PARAM_INT);
-    if (optional_param('cancelimport', '', PARAM_RAW) !== '') {
+    if (optional_param('cancelimport', false, PARAM_BOOL)) {
         importer::discard_stage($stageid);
         redirect($url);
     }
@@ -125,7 +125,7 @@ if ($step === 'review' || $step === 'confirm') {
     $plan = importer::apply_choices($plan, missingphrase_import_read_choices($plan));
     $plan = importer::check_plan($plan, $instance, $mode, $stageid);
 
-    if ($step === 'confirm' && optional_param('confirmimport', '', PARAM_RAW) !== '' && !$plan['blocked']) {
+    if ($step === 'confirm' && optional_param('confirmimport', false, PARAM_BOOL) && !$plan['blocked']) {
         $result = importer::apply($context, $instance, $stageid, $plan, $mode, (bool) $publish);
         redirect(
             $listurl,

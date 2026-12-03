@@ -101,7 +101,9 @@ missing_phrase_wiki_12.zip
 ```
 
 `questions.csv` (optional extra columns: `title`, `instructions`, `hint`, `feedback_correct`,
-`feedback_incorrect`, `notes`):
+`feedback_incorrect`, `notes`, `status`). A `status` of `draft` keeps a question back as a
+draft; `published` publishes it only when the teacher ticks "Publish the questions that have no
+problems" on the review screen. With that box unticked every imported question is a draft.
 
 ```csv
 question_id,sentence_template,promptaudio,fullaudio,correct_tiles,weight,lang
