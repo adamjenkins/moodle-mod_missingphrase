@@ -1,0 +1,97 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_missingphrase/report_question
+
+    One question revision in context: its sentence, model answer, gaps with their correct tiles and accepted
+    alternatives, other revisions, and headline figures. The gap, confusion, classification and incorrect tables follow
+    it on the page.
+
+    Context variables required for this template:
+    * heading, qid, revnum, qrevid, title, hastitle, sentence, model, weight - the revision (plain text)
+    * gaps - list of: number, gapid, text, hasalternatives, alternatives (list of: text)
+    * hasalts, alts - list of: answerid, sentence
+    * hasrevisions, revisions - list of: label, current, active, url
+    * submissions, accuracy, gapaccuracy, firstaccuracy, firstfraction, learners - figures (plain text)
+
+    Example context (json):
+    {
+        "heading": "Question 001, revision 1", "qid": "001", "revnum": 1, "qrevid": 5, "title": "", "hastitle": false,
+        "sentence": "Ka haere au ki te {g1} ānaianei.", "model": "Ka haere au ki te toa ānaianei.", "weight": "1",
+        "gaps": [{"number": 1, "gapid": "g1", "text": "g1: toa (tile toa)", "hasalternatives": false, "alternatives": []}],
+        "hasalts": false, "alts": [],
+        "hasrevisions": false, "revisions": [],
+        "submissions": "18 of 28", "accuracy": "64.3%", "gapaccuracy": "64.3%", "firstaccuracy": "64.3%",
+        "firstfraction": "18 of 28", "learners": 28
+    }
+}}
+<div class="missingphrase-report-question card mb-4">
+    <div class="card-body">
+        <h3 class="h4">{{heading}}</h3>
+        {{#hastitle}}<p class="fw-bold">{{title}}</p>{{/hastitle}}
+        <dl class="row mb-0">
+            <dt class="col-sm-3">{{#str}} report_sentencetemplate, mod_missingphrase {{/str}}</dt>
+            <dd class="col-sm-9">{{sentence}}</dd>
+            <dt class="col-sm-3">{{#str}} report_modelsentence, mod_missingphrase {{/str}}</dt>
+            <dd class="col-sm-9">{{model}} <span class="badge bg-info text-dark">{{#str}} report_canonicalreference, mod_missingphrase {{/str}}</span></dd>
+            <dt class="col-sm-3">{{#str}} report_weight, mod_missingphrase {{/str}}</dt>
+            <dd class="col-sm-9">{{weight}}</dd>
+            <dt class="col-sm-3">{{#str}} report_gapsandanswers, mod_missingphrase {{/str}}</dt>
+            <dd class="col-sm-9">
+                <ul class="list-unstyled mb-0">
+                    {{#gaps}}
+                    <li>
+                        {{text}}
+                        {{#hasalternatives}}
+                        <ul>
+                            {{#alternatives}}<li>{{text}}</li>{{/alternatives}}
+                        </ul>
+                        {{/hasalternatives}}
+                    </li>
+                    {{/gaps}}
+                </ul>
+            </dd>
+            {{#hasalts}}
+            <dt class="col-sm-3">{{#str}} report_acceptedalternatives, mod_missingphrase {{/str}}</dt>
+            <dd class="col-sm-9">
+                <ul class="list-unstyled mb-0">
+                    {{#alts}}<li><span class="fw-bold">{{answerid}}</span>: {{sentence}}</li>{{/alts}}
+                </ul>
+            </dd>
+            {{/hasalts}}
+            <dt class="col-sm-3">{{#str}} report_sentenceaccuracy, mod_missingphrase {{/str}}</dt>
+            <dd class="col-sm-9">{{accuracy}} ({{submissions}})</dd>
+            <dt class="col-sm-3">{{#str}} report_initialrecognition, mod_missingphrase {{/str}}</dt>
+            <dd class="col-sm-9">{{firstaccuracy}} ({{firstfraction}})</dd>
+            <dt class="col-sm-3">{{#str}} report_gapaccuracy, mod_missingphrase {{/str}}</dt>
+            <dd class="col-sm-9">{{gapaccuracy}}</dd>
+            <dt class="col-sm-3">{{#str}} report_learnerssubmitted, mod_missingphrase {{/str}}</dt>
+            <dd class="col-sm-9">{{learners}}</dd>
+        </dl>
+        {{#hasrevisions}}
+        <nav class="mt-3" aria-label="{{#str}} report_revisions, mod_missingphrase {{/str}}">
+            <ul class="nav nav-pills">
+                {{#revisions}}
+                <li class="nav-item">
+                    <a class="nav-link{{#active}} active{{/active}}" href="{{url}}"{{#active}} aria-current="page"{{/active}}>{{label}}{{#current}} ({{#str}} report_statuscurrent, mod_missingphrase {{/str}}){{/current}}</a>
+                </li>
+                {{/revisions}}
+            </ul>
+        </nav>
+        {{/hasrevisions}}
+    </div>
+</div>

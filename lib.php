@@ -337,21 +337,8 @@ function missingphrase_pluginfile($course, $cm, $context, $filearea, $args, $for
     $filename = array_pop($args);
     $staff = has_any_capability(['mod/missingphrase:managequestions', 'mod/missingphrase:viewreports'], $context);
 
-    if (in_array($filearea, [media::AREA_FULL, media::AREA_ALTFULL], true) && !$staff) {
-        $qrevid = $itemid;
-        if ($filearea === media::AREA_ALTFULL) {
-            $qrevid = (int) $DB->get_field('missingphrase_alt', 'qrevid', ['id' => $itemid]);
-        }
-        $submitted = $DB->record_exists_sql(
-            "SELECT 1
-               FROM {missingphrase_response} r
-               JOIN {missingphrase_attempt} a ON a.id = r.attemptid
-              WHERE r.qrevid = ? AND a.userid = ? AND a.missingphraseid = ?",
-            [$qrevid, $USER->id, $cm->instance]
-        );
-        if (!$submitted) {
-            return false;
-        }
+    if (!$staff && !missingphrase_can_serve_answer_audio($cm, $filearea, $itemid, (int) $USER->id)) {
+        return false;
     }
     if (in_array($filearea, [media::AREA_PROMPT, media::AREA_FULL], true)) {
         // The revision must belong to this activity.
@@ -377,6 +364,38 @@ function missingphrase_pluginfile($course, $cm, $context, $filearea, $args, $for
         $forcedownload = true;
     }
     send_stored_file($file, DAYSECS, 0, $forcedownload, $options);
+}
+
+/**
+ * Whether a learner may hear a recording from this file area: the complete-sentence recordings (full, altfull) reveal
+ * the answer, so they are served only after the learner submitted a response for that revision. Other areas: true.
+ * Staff (managequestions or viewreports) are not checked here; the caller lets them through.
+ *
+ * @param stdClass|cm_info $cm course module
+ * @param string $filearea file area
+ * @param int $itemid file item id (revision id for full, alternative id for altfull)
+ * @param int $userid learner
+ * @return bool
+ */
+function missingphrase_can_serve_answer_audio($cm, string $filearea, int $itemid, int $userid): bool {
+    global $DB;
+    if (!in_array($filearea, [media::AREA_FULL, media::AREA_ALTFULL], true)) {
+        return true;
+    }
+    $qrevid = $itemid;
+    if ($filearea === media::AREA_ALTFULL) {
+        $qrevid = (int) $DB->get_field('missingphrase_alt', 'qrevid', ['id' => $itemid]);
+    }
+    if (!$qrevid || !$userid) {
+        return false;
+    }
+    return $DB->record_exists_sql(
+        "SELECT 1
+           FROM {missingphrase_response} r
+           JOIN {missingphrase_attempt} a ON a.id = r.attemptid
+          WHERE r.qrevid = ? AND a.userid = ? AND a.missingphraseid = ?",
+        [$qrevid, $userid, $cm->instance]
+    );
 }
 
 /**

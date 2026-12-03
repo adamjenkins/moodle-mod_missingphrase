@@ -1,0 +1,126 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_missingphrase/player_feedback
+
+    Feedback after a submission (rendered by the JavaScript from questions::feedback_data()): the outcome in words
+    and with an icon (never colour alone), the submitted reconstruction, each gap marked correct or not correct, the
+    model sentence ("Model answer" when the learner gave a different accepted answer), the Replay button, the
+    teacher's feedback, the hint, and the automatic-advance countdown with its stop button.
+
+    Data attributes required for JS:
+    * data-region="feedbackpanel", "countdown", "countdowntext", "audiostatus"
+    * data-action="replayfull", "stopadvance", "previewagain"
+
+    Context variables required for this template:
+    * fullycorrect - every gap right
+    * submittedsentence, modelsentence - plain text
+    * ismodelanswer - label the sentence "Model answer"
+    * gaps - list of {number, selectedlabel, correct}
+    * multigap - more than one gap
+    * feedback, hint - plain text, may be empty
+    * hasfull - there is a complete recording
+    * lang - language of the sentences, may be empty
+    * preview - teacher preview (shows Try again)
+    * readonly - review of an earlier question (no countdown)
+
+    Example context (json):
+    {
+        "fullycorrect": false,
+        "submittedsentence": "Ka toa au haere te ki ānaianei.",
+        "modelsentence": "Ka haere au ki te toa ānaianei.",
+        "ismodelanswer": false,
+        "gaps": [
+            {"number": 1, "selectedlabel": "toa", "correct": false},
+            {"number": 2, "selectedlabel": "haere", "correct": false},
+            {"number": 3, "selectedlabel": "ki", "correct": false}
+        ],
+        "multigap": true,
+        "feedback": "Listen for the verb after Ka.",
+        "hint": "",
+        "hasfull": true,
+        "lang": "mi",
+        "preview": false,
+        "readonly": false
+    }
+}}
+<div class="missingphrase-feedback {{#fullycorrect}}missingphrase-feedback-correct{{/fullycorrect}}{{^fullycorrect}}missingphrase-feedback-incorrect{{/fullycorrect}}"
+    data-region="feedbackpanel" tabindex="-1">
+    <p class="missingphrase-feedback-headline">
+        {{#fullycorrect}}
+            <svg class="missingphrase-icon" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>
+            <span>{{#str}} feedbackwelldone, mod_missingphrase {{/str}}</span>
+        {{/fullycorrect}}
+        {{^fullycorrect}}
+            <svg class="missingphrase-icon" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.5v.01"/></svg>
+            <span>{{#str}} feedbacknotquite, mod_missingphrase {{/str}}</span>
+        {{/fullycorrect}}
+    </p>
+    <p class="missingphrase-feedback-line">
+        <span class="missingphrase-label">{{#str}} youranswer, mod_missingphrase {{/str}}</span>
+        <span class="missingphrase-feedback-sentence"{{#lang}} lang="{{lang}}"{{/lang}}>{{submittedsentence}}</span>
+    </p>
+    {{^fullycorrect}}
+        <ul class="missingphrase-gapresults">
+            {{#gaps}}
+                <li class="{{#correct}}missingphrase-gapresult-correct{{/correct}}{{^correct}}missingphrase-gapresult-incorrect{{/correct}}">
+                    {{#correct}}
+                        <svg class="missingphrase-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                    {{/correct}}
+                    {{^correct}}
+                        <svg class="missingphrase-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                    {{/correct}}
+                    {{#multigap}}<span>{{#str}} feedbackgapn, mod_missingphrase, {{number}} {{/str}}</span>{{/multigap}}
+                    <span{{#lang}} lang="{{lang}}"{{/lang}}>{{selectedlabel}}</span>
+                    <span>{{#correct}}{{#str}} gapcorrect, mod_missingphrase {{/str}}{{/correct}}{{^correct}}{{#str}} gapincorrect, mod_missingphrase {{/str}}{{/correct}}</span>
+                </li>
+            {{/gaps}}
+        </ul>
+    {{/fullycorrect}}
+    <p class="missingphrase-feedback-line missingphrase-model">
+        <span class="missingphrase-label">{{#ismodelanswer}}{{#str}} modelanswer, mod_missingphrase {{/str}}{{/ismodelanswer}}{{^ismodelanswer}}{{#str}} correctsentence, mod_missingphrase {{/str}}{{/ismodelanswer}}</span>
+        <span class="missingphrase-feedback-sentence"{{#lang}} lang="{{lang}}"{{/lang}}>{{modelsentence}}</span>
+    </p>
+    {{#hasfull}}
+        <div class="missingphrase-playrow">
+            <button type="button" class="btn missingphrase-play" data-action="replayfull">
+                <svg class="missingphrase-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M18 7a7 7 0 0 1 0 10"/></svg>
+                <span>{{#str}} replayfull, mod_missingphrase {{/str}}</span>
+            </button>
+        </div>
+    {{/hasfull}}
+    <p class="missingphrase-audiostatus" data-region="audiostatus" hidden></p>
+    {{#feedback}}
+        <p class="missingphrase-teacherfeedback">{{feedback}}</p>
+    {{/feedback}}
+    {{#hint}}
+        <p class="missingphrase-hint"><span class="missingphrase-label">{{#str}} hintlabel, mod_missingphrase {{/str}}</span> {{hint}}</p>
+    {{/hint}}
+    {{^readonly}}
+        {{^preview}}
+            <div class="missingphrase-countdown" data-region="countdown" hidden>
+                <span data-region="countdowntext"></span>
+                <button type="button" class="btn missingphrase-secondary" data-action="stopadvance">{{#str}} stopadvance, mod_missingphrase {{/str}}</button>
+            </div>
+        {{/preview}}
+        {{#preview}}
+            <div class="missingphrase-previewactions">
+                <button type="button" class="btn missingphrase-secondary" data-action="previewagain">{{#str}} previewagain, mod_missingphrase {{/str}}</button>
+            </div>
+        {{/preview}}
+    {{/readonly}}
+</div>

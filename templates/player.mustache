@@ -1,0 +1,122 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_missingphrase/player
+
+    The player shell: the card with its header (icon, activity name, subtitle, "n of N" pill), the progress bar, the
+    screen region (the start screen on view.php, a loading line on preview.php), the navigation row (Previous, position
+    dots, Next) and the live region. The JavaScript mod_missingphrase/player takes over the screen region.
+
+    Data attributes required for JS:
+    * data-region="mod-missingphrase-player" with data-cmid, data-mode (session or preview), data-questionid,
+      data-promptautoplay, data-tileaudio, data-fullautoplay, data-autoadvance, data-feedbackpause, data-allowskip,
+      data-showsummary, data-graded, data-gradepolicy, data-mascoturl, data-courseurl, data-questionsurl
+    * data-region="screen", "pill", "progress", "progressbar", "nav", "dots", "announce"
+    * data-action="previous", "next"
+
+    Context variables required for this template:
+    * cmid, idprefix, name, preview, mode, questionid
+    * promptautoplay, tileaudio, fullautoplay, autoadvance, feedbackpause, allowskip, showsummary, graded - numbers
+    * gradepolicy - plain text, empty when ungraded
+    * mascoturl, courseurl, questionsurl - URLs (mascoturl may be empty)
+    * startscreen - context of mod_missingphrase/start_screen (learner player only)
+
+    Example context (json):
+    {
+        "cmid": 12,
+        "idprefix": "mod-missingphrase-12",
+        "name": "Week 3 sentences",
+        "preview": false,
+        "mode": "session",
+        "questionid": 0,
+        "promptautoplay": 1,
+        "tileaudio": 1,
+        "fullautoplay": 1,
+        "autoadvance": 1,
+        "feedbackpause": 2,
+        "allowskip": 0,
+        "showsummary": 1,
+        "graded": 0,
+        "gradepolicy": "",
+        "mascoturl": "",
+        "courseurl": "https://example.com/course/view.php?id=2#module-12",
+        "questionsurl": "https://example.com/mod/missingphrase/questions.php?id=12",
+        "startscreen": {
+            "introhtml": "<p>Listen and fill the gaps.</p>",
+            "texts": [{"text": "You have used 1 of 3 attempts."}],
+            "notices": [],
+            "buttons": [{"action": "start", "label": "Start", "sessiontype": 0, "forcenew": 0, "primary": true}],
+            "hasbuttons": true,
+            "questionsurl": ""
+        }
+    }
+}}
+<div class="missingphrase-player" id="{{idprefix}}"
+    data-region="mod-missingphrase-player"
+    data-cmid="{{cmid}}"
+    data-mode="{{mode}}"
+    data-questionid="{{questionid}}"
+    data-promptautoplay="{{promptautoplay}}"
+    data-tileaudio="{{tileaudio}}"
+    data-fullautoplay="{{fullautoplay}}"
+    data-autoadvance="{{autoadvance}}"
+    data-feedbackpause="{{feedbackpause}}"
+    data-allowskip="{{allowskip}}"
+    data-showsummary="{{showsummary}}"
+    data-graded="{{graded}}"
+    data-gradepolicy="{{gradepolicy}}"
+    data-mascoturl="{{mascoturl}}"
+    data-courseurl="{{courseurl}}"
+    data-questionsurl="{{questionsurl}}">
+    <section class="missingphrase-app" aria-labelledby="{{idprefix}}-title">
+        <header class="missingphrase-header">
+            <span class="missingphrase-appicon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.5"/></svg>
+            </span>
+            <div class="missingphrase-titles">
+                <h2 class="missingphrase-title" id="{{idprefix}}-title" tabindex="-1">{{name}}</h2>
+                <p class="missingphrase-subtitle">{{#str}} subtitle, mod_missingphrase {{/str}}</p>
+            </div>
+            <span class="missingphrase-pill" data-region="pill" hidden></span>
+        </header>
+        <div class="missingphrase-progress" data-region="progress" role="progressbar" aria-label="{{#str}} progresslabel, mod_missingphrase {{/str}}" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0" hidden>
+            <div class="missingphrase-progress-bar" data-region="progressbar"></div>
+        </div>
+        <div class="missingphrase-screen" data-region="screen">
+            {{#preview}}
+                <p class="missingphrase-loading">{{#str}} loading, mod_missingphrase {{/str}}</p>
+            {{/preview}}
+            {{^preview}}
+                {{#startscreen}}
+                    {{> mod_missingphrase/start_screen }}
+                {{/startscreen}}
+            {{/preview}}
+        </div>
+        <nav class="missingphrase-nav" data-region="nav" aria-label="{{#str}} questionnavigation, mod_missingphrase {{/str}}" hidden>
+            <button type="button" class="btn missingphrase-navbutton" data-action="previous">
+                <svg class="missingphrase-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg>
+                <span>{{#str}} previous, mod_missingphrase {{/str}}</span>
+            </button>
+            <ol class="missingphrase-dots" data-region="dots" aria-hidden="true"></ol>
+            <button type="button" class="btn missingphrase-navbutton" data-action="next">
+                <span data-region="nextlabel">{{#str}} next, mod_missingphrase {{/str}}</span>
+                <svg class="missingphrase-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+        </nav>
+    </section>
+    <div class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-region="announce"></div>
+</div>

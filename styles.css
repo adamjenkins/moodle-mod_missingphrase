@@ -1,0 +1,821 @@
+/**
+ * Styles of mod_missingphrase.
+ *
+ * Colour values (literal, shared in spirit with mod_kupuhou, which uses its own "kupuhou-" prefix):
+ *   #1f7a5a  primary dark green: buttons, filled gaps, progress. White text on it 5.3:1; as text on white 5.3:1;
+ *            as text on the pale green 4.7:1 (WCAG AA for normal text).
+ *   #17604a  primary hover / pressed.
+ *   #14513c  dark green text on pale surfaces (9.0:1 on #e6f4ee).
+ *   #e6f4ee  pale green: tile speakers, chosen tile, note bar, active gap.
+ *   #b3261e  "not correct" marks (6.4:1 on white); always paired with an icon and words, never colour alone.
+ *   #6c757d  muted grey for empty progress and pending dots (non-text).
+ * Everything else follows the theme (--bs-body-color, --bs-body-bg, --bs-border-radius, --bs-border-color).
+ * One declaration per line; @media overrides come after the base rules; no !important.
+ */
+
+.missingphrase-player {
+    max-width: 980px;
+    margin: 0 auto 1.5rem;
+    color: var(--bs-body-color);
+}
+
+.missingphrase-app {
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 1.25rem;
+    box-shadow: 0 0.5rem 1.5rem rgba(20, 81, 60, 0.12);
+    padding: 1.5rem;
+}
+
+/* Header: icon tile, name and subtitle, "n of N" pill. */
+.missingphrase-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.missingphrase-appicon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: 0.85rem;
+    background: #1f7a5a;
+    color: #fff;
+}
+
+.missingphrase-titles {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.missingphrase-title {
+    margin: 0;
+    font-size: 1.6rem;
+    font-weight: 700;
+    color: #14513c;
+    overflow-wrap: anywhere;
+}
+
+.missingphrase-subtitle {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.missingphrase-pill {
+    flex: 0 0 auto;
+    padding: 0.35rem 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    background: #f3f5f4;
+    color: #14513c;
+    font-weight: 700;
+}
+
+/* Progress bar: submitted questions only (a draft never counts). */
+.missingphrase-progress {
+    height: 0.6rem;
+    margin: 1rem 0 1.25rem;
+    border-radius: 999px;
+    background: #dfe4e2;
+    overflow: hidden;
+}
+
+.missingphrase-progress-bar {
+    width: 0;
+    height: 100%;
+    border-radius: 999px;
+    background: #1f7a5a;
+    transition: width 300ms ease;
+}
+
+.missingphrase-loading {
+    margin: 2rem 0;
+    text-align: center;
+}
+
+/* Buttons (Bootstrap .btn variables set from a two-class selector so the theme does not win). */
+.btn.missingphrase-primary,
+.btn.missingphrase-play,
+.btn.missingphrase-submit {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: #1f7a5a;
+    --bs-btn-border-color: #1f7a5a;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #17604a;
+    --bs-btn-hover-border-color: #17604a;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #14513c;
+    --bs-btn-active-border-color: #14513c;
+    --bs-btn-disabled-color: #fff;
+    --bs-btn-disabled-bg: #7fa99a;
+    --bs-btn-disabled-border-color: #7fa99a;
+    --bs-btn-disabled-opacity: 1;
+    --bs-btn-focus-shadow-rgb: 31, 122, 90;
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+.btn.missingphrase-secondary,
+.btn.missingphrase-navbutton {
+    --bs-btn-color: #14513c;
+    --bs-btn-bg: var(--bs-body-bg);
+    --bs-btn-border-color: #b7cdc4;
+    --bs-btn-hover-color: #14513c;
+    --bs-btn-hover-bg: #e6f4ee;
+    --bs-btn-hover-border-color: #1f7a5a;
+    --bs-btn-active-color: #14513c;
+    --bs-btn-active-bg: #d3ebe0;
+    --bs-btn-active-border-color: #1f7a5a;
+    --bs-btn-disabled-color: #6c757d;
+    --bs-btn-disabled-bg: var(--bs-body-bg);
+    --bs-btn-disabled-border-color: #dfe4e2;
+    --bs-btn-focus-shadow-rgb: 31, 122, 90;
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+.btn.missingphrase-play {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 3rem;
+    padding: 0.6rem 1.75rem;
+    font-size: 1.15rem;
+}
+
+.btn.missingphrase-submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    width: 100%;
+    max-width: 34rem;
+    min-height: 3.25rem;
+    font-size: 1.3rem;
+}
+
+.btn.missingphrase-navbutton {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 1.4rem;
+}
+
+.btn.missingphrase-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+}
+
+.missingphrase-icon {
+    flex: 0 0 auto;
+}
+
+/* Visible focus on every control. */
+.missingphrase-player button:focus-visible,
+.missingphrase-player a:focus-visible,
+.missingphrase-player [tabindex="-1"]:focus-visible {
+    outline: 3px solid #14513c;
+    outline-offset: 2px;
+}
+
+/* Start screen. */
+.missingphrase-start {
+    padding: 0.5rem 0;
+}
+
+.missingphrase-intro {
+    margin-bottom: 1rem;
+}
+
+.missingphrase-starttext {
+    margin-bottom: 0.5rem;
+}
+
+.missingphrase-startactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+}
+
+.missingphrase-startactions .btn.missingphrase-primary {
+    min-height: 3rem;
+    padding: 0.6rem 2rem;
+    font-size: 1.15rem;
+}
+
+.missingphrase-teacherlink {
+    margin-top: 1rem;
+}
+
+/* Question: optional mascot beside the card. */
+.missingphrase-body {
+    display: flex;
+    align-items: flex-start;
+    gap: 1.25rem;
+}
+
+.missingphrase-mascot {
+    display: flex;
+    flex: 0 0 13rem;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.missingphrase-bubble {
+    position: relative;
+    padding: 1rem;
+    border-radius: 1.5rem;
+    background: #e6f4ee;
+    color: #14513c;
+    font-weight: 600;
+    text-align: center;
+    white-space: pre-line;
+}
+
+.missingphrase-bubble::after {
+    content: "";
+    position: absolute;
+    bottom: -0.7rem;
+    left: 60%;
+    border-width: 0.75rem 0.6rem 0;
+    border-style: solid;
+    border-color: #e6f4ee transparent transparent;
+}
+
+.missingphrase-mascot-image {
+    max-width: 100%;
+    max-height: 16rem;
+    object-fit: contain;
+}
+
+.missingphrase-speaking .missingphrase-mascot-image {
+    animation: missingphrase-speak 600ms ease-in-out infinite alternate;
+}
+
+@keyframes missingphrase-speak {
+    from {
+        transform: translateY(0);
+    }
+
+    to {
+        transform: translateY(-4px);
+    }
+}
+
+.missingphrase-card {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 1.5rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 1.25rem;
+    background: var(--bs-body-bg);
+    box-shadow: 0 0.25rem 0.75rem rgba(20, 81, 60, 0.08);
+    text-align: center;
+}
+
+.missingphrase-qtitle {
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.missingphrase-instructions {
+    font-weight: 600;
+    white-space: pre-line;
+}
+
+.missingphrase-playrow {
+    margin: 0.25rem 0 1rem;
+}
+
+.btn.missingphrase-playing {
+    box-shadow: 0 0 0 0.3rem rgba(31, 122, 90, 0.3);
+}
+
+/* The sentence: wraps, gaps are visible tappable boxes (at least 44 x 44 px). */
+.missingphrase-sentence {
+    margin: 0.5rem 0 0.75rem;
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+}
+
+.missingphrase-gapwrap {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0.1rem 0.15rem;
+}
+
+.missingphrase-gap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    min-width: 5rem;
+    min-height: 2.9rem;
+    padding: 0 0.85rem;
+    border: 2px dashed #6c757d;
+    border-radius: 0.75rem;
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    font: inherit;
+    line-height: 1.2;
+    cursor: pointer;
+}
+
+.missingphrase-gap-filled {
+    border-style: solid;
+    border-color: #1f7a5a;
+    color: #14513c;
+}
+
+.missingphrase-gap-active {
+    border-style: solid;
+    border-color: #1f7a5a;
+    background: #e6f4ee;
+    box-shadow: 0 0 0 0.25rem rgba(31, 122, 90, 0.25);
+}
+
+.missingphrase-gap:disabled {
+    cursor: default;
+}
+
+.missingphrase-gap-correct {
+    border-style: solid;
+    border-color: #1f7a5a;
+    background: #e6f4ee;
+    color: #14513c;
+}
+
+.missingphrase-gap-incorrect {
+    border-style: solid;
+    border-color: #b3261e;
+    background: #fdecea;
+    color: #8c1d18;
+}
+
+.missingphrase-gap-mark {
+    display: inline-flex;
+}
+
+.missingphrase-gap-mark:empty {
+    display: none;
+}
+
+.missingphrase-gap-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-left: 0.15rem;
+    border: 1px solid #b7cdc4;
+    border-radius: 50%;
+    background: var(--bs-body-bg);
+    color: #14513c;
+    cursor: pointer;
+}
+
+.missingphrase-tapnote {
+    margin-bottom: 1rem;
+    font-style: italic;
+}
+
+.missingphrase-hint {
+    font-style: italic;
+}
+
+.missingphrase-label {
+    font-weight: 700;
+}
+
+/* Tile bank. */
+.missingphrase-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+    margin: 1rem 0;
+}
+
+.missingphrase-tile {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 9rem;
+    padding: 0.5rem 0.75rem;
+    border: 2px solid var(--bs-border-color);
+    border-radius: 1rem;
+    background: var(--bs-body-bg);
+    box-shadow: 0 0.15rem 0.4rem rgba(20, 81, 60, 0.08);
+}
+
+.missingphrase-tile-used {
+    border-color: #1f7a5a;
+    background: #e6f4ee;
+}
+
+.missingphrase-tile-speaker {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 2.9rem;
+    height: 2.9rem;
+    border: 0;
+    border-radius: 50%;
+    background: #e6f4ee;
+    color: #14513c;
+    cursor: pointer;
+}
+
+.missingphrase-tile-used .missingphrase-tile-speaker {
+    background: var(--bs-body-bg);
+}
+
+.missingphrase-tile-speaker.missingphrase-playing {
+    box-shadow: 0 0 0 0.25rem rgba(31, 122, 90, 0.35);
+}
+
+.missingphrase-tile-main {
+    flex: 1 1 auto;
+    min-height: 2.9rem;
+    padding: 0 0.5rem;
+    border: 0;
+    background: transparent;
+    color: var(--bs-body-color);
+    font-size: 1.5rem;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+}
+
+.missingphrase-tile-used .missingphrase-tile-main {
+    color: #14513c;
+}
+
+.missingphrase-tile-main:disabled {
+    cursor: default;
+}
+
+.missingphrase-editactions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+}
+
+.missingphrase-gapstatus {
+    margin-bottom: 0.75rem;
+    font-weight: 600;
+}
+
+.missingphrase-error {
+    text-align: left;
+}
+
+.missingphrase-submitrow {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+/* Note bar under the card. */
+.missingphrase-note {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 1.25rem;
+    padding: 1rem 1.5rem;
+    border-radius: 1rem;
+    background: #e6f4ee;
+    color: #14513c;
+    font-style: italic;
+    font-weight: 600;
+}
+
+.missingphrase-note .missingphrase-icon {
+    padding-right: 1rem;
+    border-right: 1px solid #b7cdc4;
+    box-sizing: content-box;
+}
+
+/* Feedback. */
+.missingphrase-feedbackregion {
+    margin-top: 1.25rem;
+    text-align: left;
+}
+
+.missingphrase-unanswered {
+    font-style: italic;
+    text-align: center;
+}
+
+.missingphrase-feedback {
+    padding: 1rem 1.25rem;
+    border: 2px solid #1f7a5a;
+    border-radius: 1rem;
+}
+
+.missingphrase-feedback-incorrect {
+    border-color: #b3261e;
+}
+
+.missingphrase-feedback-headline {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: #14513c;
+}
+
+.missingphrase-feedback-incorrect .missingphrase-feedback-headline {
+    color: #8c1d18;
+}
+
+.missingphrase-feedback-sentence {
+    font-size: 1.2rem;
+}
+
+.missingphrase-gapresults {
+    padding-left: 0;
+    list-style: none;
+}
+
+.missingphrase-gapresults li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.missingphrase-gapresult-correct {
+    color: #14513c;
+}
+
+.missingphrase-gapresult-incorrect {
+    color: #8c1d18;
+}
+
+.missingphrase-model {
+    color: #14513c;
+}
+
+.missingphrase-teacherfeedback {
+    white-space: pre-line;
+}
+
+.missingphrase-audiostatus {
+    font-style: italic;
+}
+
+.missingphrase-countdown,
+.missingphrase-previewactions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+}
+
+/* Previous / dots / Next. */
+.missingphrase-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 1.5rem;
+}
+
+.missingphrase-dots {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.45rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.missingphrase-dot {
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 50%;
+    background: #dfe4e2;
+}
+
+.missingphrase-dot-submitted {
+    background: #7fa99a;
+}
+
+.missingphrase-dot-skipped {
+    background: transparent;
+    border: 2px solid #6c757d;
+}
+
+.missingphrase-dot-viewing {
+    background: #1f7a5a;
+    box-shadow: 0 0 0 0.2rem rgba(31, 122, 90, 0.25);
+}
+
+/* Summary. */
+.missingphrase-summary {
+    padding: 0.5rem 0;
+}
+
+.missingphrase-summary-heading {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #14513c;
+}
+
+.missingphrase-summary-bar {
+    max-width: 28rem;
+    margin: 0.5rem 0 1rem;
+}
+
+.missingphrase-summary-note {
+    font-style: italic;
+}
+
+.missingphrase-summary-list {
+    padding-left: 0;
+    list-style: none;
+}
+
+.missingphrase-summary-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.missingphrase-result-correct {
+    color: #14513c;
+}
+
+.missingphrase-result-incorrect {
+    color: #8c1d18;
+}
+
+.missingphrase-result-omitted {
+    font-style: italic;
+}
+
+.missingphrase-summary-number {
+    font-weight: 700;
+}
+
+.missingphrase-summary-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+}
+
+.missingphrase-previewback {
+    margin-top: 1rem;
+}
+
+.missingphrase-player [hidden] {
+    display: none;
+}
+
+/* Narrow screens: mascot above the card and smaller, everything wraps (no horizontal scroll at 360 px). */
+@media (max-width: 767.98px) {
+    .missingphrase-app {
+        padding: 1rem;
+    }
+
+    .missingphrase-body {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .missingphrase-mascot {
+        flex: 0 0 auto;
+        flex-direction: row-reverse;
+        justify-content: center;
+    }
+
+    .missingphrase-mascot-image {
+        max-height: 6rem;
+    }
+
+    .missingphrase-bubble::after {
+        display: none;
+    }
+
+    .missingphrase-card {
+        padding: 1rem;
+    }
+
+    .missingphrase-title {
+        font-size: 1.3rem;
+    }
+
+    .missingphrase-sentence {
+        font-size: 1.5rem;
+    }
+
+    .missingphrase-tile {
+        min-width: 0;
+        flex: 1 1 8rem;
+    }
+
+    .missingphrase-tile-main {
+        font-size: 1.25rem;
+    }
+}
+
+@media (max-width: 479.98px) {
+    .missingphrase-header {
+        flex-wrap: wrap;
+    }
+
+    .missingphrase-appicon {
+        width: 2.75rem;
+        height: 2.75rem;
+    }
+
+    .missingphrase-nav {
+        flex-wrap: wrap;
+    }
+
+    .missingphrase-dots {
+        order: -1;
+        width: 100%;
+    }
+
+    .missingphrase-note {
+        padding: 0.75rem 1rem;
+    }
+
+    .missingphrase-gap {
+        min-width: 3.5rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .missingphrase-progress-bar {
+        transition: none;
+    }
+
+    .missingphrase-speaking .missingphrase-mascot-image {
+        animation: none;
+        filter: drop-shadow(0 0 0.4rem rgba(31, 122, 90, 0.6));
+    }
+}
+
+/* Authoring (questions.php, editquestion.php, import.php). */
+.missingphrase-gapmarker {
+    margin: 0 0.15em;
+    vertical-align: baseline;
+}
+
+.missingphrase-importitem audio,
+.missingphrase-importtiles audio {
+    max-width: 100%;
+    height: 2.25rem;
+}
+
+.missingphrase-questiontable td,
+.missingphrase-questiontable th {
+    vertical-align: top;
+}
+
+.missingphrase-livepreview {
+    border-left: 3px solid var(--bs-border-color);
+    padding-left: 0.5rem;
+}
+
+/* Reports: thin bar under a percentage cell. */
+.missingphrase-report-progress {
+    height: 0.35rem;
+    min-width: 4rem;
+}
+
+/* Reports: keep sentence cells readable instead of one word per line. */
+.missingphrase-report-text {
+    min-width: 8rem;
+}
+
+/* Reports: charts never wider than the page. */
+.missingphrase-report-chart {
+    max-width: 100%;
+    overflow-x: auto;
+}

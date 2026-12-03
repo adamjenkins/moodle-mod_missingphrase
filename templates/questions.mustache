@@ -1,0 +1,203 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_missingphrase/questions
+
+    The question management list: Add, Import and Export, then a table with one row per question (position, id,
+    title or sentence, gaps, tiles, status with problems, learner-data marker) and its actions. Actions that change
+    something are POST forms with the session key.
+
+    Classes required for JS:
+    * none
+
+    Data attributes required for JS:
+    * none
+
+    Context variables required for this template:
+    * cmid, sesskey, actionurl, addurl, importurl, exporturl, hasquestions, summary, hasarchived, archivedtext
+    * questions - list of {id, number, qid, name, title, sentence, lang, gapcount, tilecount, ispublished, isplayable,
+      problems [{text}], hasproblems, haslearnerdata, revnum, editurl, previewurl, deleteurl, canmoveup, canmovedown,
+      canpublish}
+
+    Example context (json):
+    {
+        "cmid": 12,
+        "sesskey": "abc123",
+        "actionurl": "https://example.com/mod/missingphrase/questions.php",
+        "addurl": "https://example.com/mod/missingphrase/editquestion.php?id=12",
+        "importurl": "https://example.com/mod/missingphrase/import.php?id=12",
+        "exporturl": "https://example.com/mod/missingphrase/export.php",
+        "hasquestions": true,
+        "summary": "2 questions, 1 offered to learners.",
+        "hasarchived": true,
+        "archivedtext": "1 deleted question is kept for reports.",
+        "questions": [
+            {"id": 5, "number": 1, "qid": "001", "name": "Ka haere au ki te {g1} ānaianei.", "title": "",
+                "sentence": "Ka haere au ki te {g1} ānaianei.", "lang": "mi", "gapcount": 1, "tilecount": 2,
+                "ispublished": true, "isplayable": true, "problems": [], "hasproblems": false, "haslearnerdata": true,
+                "revnum": 2, "editurl": "https://example.com/mod/missingphrase/editquestion.php?id=12&questionid=5",
+                "previewurl": "https://example.com/mod/missingphrase/preview.php?id=12&questionid=5",
+                "deleteurl": "https://example.com/mod/missingphrase/questions.php?id=12&action=delete&questionid=5",
+                "canmoveup": false, "canmovedown": true, "canpublish": false},
+            {"id": 6, "number": 2, "qid": "002", "name": "Ka {g1} au {g2} te {g3} ānaianei.", "title": "",
+                "sentence": "Ka {g1} au {g2} te {g3} ānaianei.", "lang": "mi", "gapcount": 3, "tilecount": 3,
+                "ispublished": false, "isplayable": false, "problems": [{"text": "The complete-sentence recording is missing."}],
+                "hasproblems": true, "haslearnerdata": false, "revnum": 1,
+                "editurl": "https://example.com/mod/missingphrase/editquestion.php?id=12&questionid=6",
+                "previewurl": "https://example.com/mod/missingphrase/preview.php?id=12&questionid=6",
+                "deleteurl": "https://example.com/mod/missingphrase/questions.php?id=12&action=delete&questionid=6",
+                "canmoveup": true, "canmovedown": false, "canpublish": false}
+        ]
+    }
+}}
+<div class="missingphrase-questions">
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <a class="btn btn-primary" href="{{addurl}}">{{#str}} addquestion, mod_missingphrase {{/str}}</a>
+        <a class="btn btn-secondary" href="{{importurl}}">{{#str}} import, mod_missingphrase {{/str}}</a>
+        {{#hasquestions}}
+            <form method="post" action="{{exporturl}}" class="d-inline">
+                <input type="hidden" name="id" value="{{cmid}}">
+                <input type="hidden" name="sesskey" value="{{sesskey}}">
+                <button type="submit" class="btn btn-secondary">{{#str}} export, mod_missingphrase {{/str}}</button>
+            </form>
+        {{/hasquestions}}
+    </div>
+
+    {{#hasquestions}}
+        <p>{{summary}}</p>
+        <div class="table-responsive">
+            <table class="table generaltable missingphrase-questiontable">
+                <caption class="visually-hidden">{{#str}} questions, mod_missingphrase {{/str}}</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">{{#str}} questionorder, mod_missingphrase {{/str}}</th>
+                        <th scope="col">{{#str}} qid, mod_missingphrase {{/str}}</th>
+                        <th scope="col">{{#str}} question, mod_missingphrase {{/str}}</th>
+                        <th scope="col">{{#str}} gaps, mod_missingphrase {{/str}}</th>
+                        <th scope="col">{{#str}} tiles, mod_missingphrase {{/str}}</th>
+                        <th scope="col">{{#str}} status, mod_missingphrase {{/str}}</th>
+                        <th scope="col">{{#str}} actions, core {{/str}}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{#questions}}
+                        <tr id="missingphrase-question-{{id}}">
+                            <td>{{number}}</td>
+                            <th scope="row" class="text-break">{{qid}}</th>
+                            <td class="text-break">
+                                {{#title}}<div class="fw-bold">{{title}}</div>{{/title}}
+                                <div {{#lang}}lang="{{lang}}"{{/lang}}>{{sentence}}</div>
+                                {{#haslearnerdata}}
+                                    <span class="badge bg-info text-dark">{{#str}} haslearnerdata, mod_missingphrase {{/str}}</span>
+                                    <span class="small text-muted">{{#str}} revisionn, mod_missingphrase, {{revnum}} {{/str}}</span>
+                                {{/haslearnerdata}}
+                            </td>
+                            <td>{{gapcount}}</td>
+                            <td>{{tilecount}}</td>
+                            <td>
+                                {{#isplayable}}<span class="badge bg-success">{{#str}} statuspublished, mod_missingphrase {{/str}}</span>{{/isplayable}}
+                                {{^isplayable}}
+                                    {{#ispublished}}<span class="badge bg-warning text-dark">{{#str}} statusnotready, mod_missingphrase {{/str}}</span>{{/ispublished}}
+                                    {{^ispublished}}<span class="badge bg-secondary">{{#str}} statusdraft, mod_missingphrase {{/str}}</span>{{/ispublished}}
+                                {{/isplayable}}
+                                {{#hasproblems}}
+                                    <ul class="small text-danger mb-0 ps-3 mt-1">
+                                        {{#problems}}<li>{{text}}</li>{{/problems}}
+                                    </ul>
+                                {{/hasproblems}}
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <a class="btn btn-sm btn-secondary" href="{{editurl}}">
+                                        {{#str}} edit, core {{/str}}<span class="visually-hidden"> {{qid}}</span>
+                                    </a>
+                                    <a class="btn btn-sm btn-secondary" href="{{previewurl}}">
+                                        {{#str}} preview, mod_missingphrase {{/str}}<span class="visually-hidden"> {{qid}}</span>
+                                    </a>
+                                    <form method="post" action="{{actionurl}}" class="d-inline">
+                                        <input type="hidden" name="id" value="{{cmid}}">
+                                        <input type="hidden" name="sesskey" value="{{sesskey}}">
+                                        <input type="hidden" name="questionid" value="{{id}}">
+                                        <input type="hidden" name="action" value="duplicate">
+                                        <button type="submit" class="btn btn-sm btn-secondary">
+                                            {{#str}} duplicate, core {{/str}}<span class="visually-hidden"> {{qid}}</span>
+                                        </button>
+                                    </form>
+                                    {{#canmoveup}}
+                                        <form method="post" action="{{actionurl}}" class="d-inline">
+                                            <input type="hidden" name="id" value="{{cmid}}">
+                                            <input type="hidden" name="sesskey" value="{{sesskey}}">
+                                            <input type="hidden" name="questionid" value="{{id}}">
+                                            <input type="hidden" name="action" value="up">
+                                            <button type="submit" class="btn btn-sm btn-secondary"
+                                                title="{{#str}} moveupquestion, mod_missingphrase, {{qid}} {{/str}}">
+                                                {{#pix}} t/up, core {{/pix}}<span class="visually-hidden">{{#str}} moveupquestion, mod_missingphrase, {{qid}} {{/str}}</span>
+                                            </button>
+                                        </form>
+                                    {{/canmoveup}}
+                                    {{#canmovedown}}
+                                        <form method="post" action="{{actionurl}}" class="d-inline">
+                                            <input type="hidden" name="id" value="{{cmid}}">
+                                            <input type="hidden" name="sesskey" value="{{sesskey}}">
+                                            <input type="hidden" name="questionid" value="{{id}}">
+                                            <input type="hidden" name="action" value="down">
+                                            <button type="submit" class="btn btn-sm btn-secondary"
+                                                title="{{#str}} movedownquestion, mod_missingphrase, {{qid}} {{/str}}">
+                                                {{#pix}} t/down, core {{/pix}}<span class="visually-hidden">{{#str}} movedownquestion, mod_missingphrase, {{qid}} {{/str}}</span>
+                                            </button>
+                                        </form>
+                                    {{/canmovedown}}
+                                    {{#ispublished}}
+                                        <form method="post" action="{{actionurl}}" class="d-inline">
+                                            <input type="hidden" name="id" value="{{cmid}}">
+                                            <input type="hidden" name="sesskey" value="{{sesskey}}">
+                                            <input type="hidden" name="questionid" value="{{id}}">
+                                            <input type="hidden" name="action" value="unpublish">
+                                            <button type="submit" class="btn btn-sm btn-secondary">
+                                                {{#str}} unpublish, mod_missingphrase {{/str}}<span class="visually-hidden"> {{qid}}</span>
+                                            </button>
+                                        </form>
+                                    {{/ispublished}}
+                                    {{#canpublish}}
+                                        <form method="post" action="{{actionurl}}" class="d-inline">
+                                            <input type="hidden" name="id" value="{{cmid}}">
+                                            <input type="hidden" name="sesskey" value="{{sesskey}}">
+                                            <input type="hidden" name="questionid" value="{{id}}">
+                                            <input type="hidden" name="action" value="publish">
+                                            <button type="submit" class="btn btn-sm btn-secondary">
+                                                {{#str}} publish, mod_missingphrase {{/str}}<span class="visually-hidden"> {{qid}}</span>
+                                            </button>
+                                        </form>
+                                    {{/canpublish}}
+                                    <a class="btn btn-sm btn-outline-danger" href="{{deleteurl}}">
+                                        {{#str}} delete, core {{/str}}<span class="visually-hidden"> {{qid}}</span>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                    {{/questions}}
+                </tbody>
+            </table>
+        </div>
+    {{/hasquestions}}
+    {{^hasquestions}}
+        <p>{{#str}} noquestionsyet, mod_missingphrase {{/str}}</p>
+    {{/hasquestions}}
+    {{#hasarchived}}
+        <p class="small text-muted">{{archivedtext}}</p>
+    {{/hasarchived}}
+</div>

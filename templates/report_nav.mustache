@@ -1,0 +1,41 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_missingphrase/report_nav
+
+    The report modes as tabs.
+
+    Context variables required for this template:
+    * modes - list of url, label and active
+
+    Example context (json):
+    {
+        "modes": [
+            {"url": "https://example.com/mod/missingphrase/report.php?id=1&mode=overview", "label": "Overview", "active": true},
+            {"url": "https://example.com/mod/missingphrase/report.php?id=1&mode=questions", "label": "Questions", "active": false}
+        ]
+    }
+}}
+<nav class="missingphrase-report-nav mb-3" aria-label="{{#str}} report_modes, mod_missingphrase {{/str}}">
+    <ul class="nav nav-tabs">
+        {{#modes}}
+        <li class="nav-item">
+            <a class="nav-link{{#active}} active{{/active}}" href="{{url}}"{{#active}} aria-current="page"{{/active}}>{{label}}</a>
+        </li>
+        {{/modes}}
+    </ul>
+</nav>

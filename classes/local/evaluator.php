@@ -51,6 +51,7 @@ final class evaluator {
      * @param array $alternatives answerid => (gapid => tileid), alternative accepted answers in authored order
      * @param float $weight question weight
      * @param int $scoring instance_settings::SCORING_*
+     * @param array $equivalent tileid => class key: tiles with the same label are interchangeable (a repeated word)
      * @return array keys correctgaps, totalgaps, fullycorrect, fraction, earned, matchedanswer, reference,
      *     gapresults (gapid => [gapid, tileid, expectedtileid, correct]) and classification
      */
@@ -60,13 +61,14 @@ final class evaluator {
         array $canonical,
         array $alternatives,
         float $weight,
-        int $scoring
+        int $scoring,
+        array $equivalent = []
     ): array {
         $references = [self::CANONICAL => $canonical] + $alternatives;
         $best = null;
         $bestcount = -1;
         foreach ($references as $name => $reference) {
-            $count = self::count_correct($gaps, $submitted, $reference);
+            $count = self::count_correct($gaps, $submitted, $reference, $equivalent);
             if ($count > $bestcount) {
                 $best = (string) $name;
                 $bestcount = $count;
@@ -82,7 +84,8 @@ final class evaluator {
                 'gapid' => (string) $gapid,
                 'tileid' => $selected,
                 'expectedtileid' => $expected,
-                'correct' => $selected !== null && $selected === $expected,
+                'correct' => $selected !== null && $expected !== null
+                    && ($equivalent[$selected] ?? $selected) === ($equivalent[$expected] ?? $expected),
             ];
         }
         $fully = $total > 0 && $bestcount === $total;
@@ -96,7 +99,7 @@ final class evaluator {
             'matchedanswer' => $best,
             'reference' => $reference,
             'gapresults' => $gapresults,
-            'classification' => self::classify($gaps, $submitted, $reference),
+            'classification' => self::classify($gaps, $submitted, $reference, $equivalent),
         ];
     }
 
@@ -106,15 +109,18 @@ final class evaluator {
      * @param string[] $gaps gap ids
      * @param array $submitted gapid => tileid
      * @param array $reference gapid => tileid
+     * @param array $equivalent tileid => class key (see evaluate())
      * @return int
      */
-    public static function count_correct(array $gaps, array $submitted, array $reference): int {
+    public static function count_correct(array $gaps, array $submitted, array $reference, array $equivalent = []): int {
         $count = 0;
         foreach ($gaps as $gapid) {
-            if (
-                isset($submitted[$gapid], $reference[$gapid])
-                && (string) $submitted[$gapid] === (string) $reference[$gapid]
-            ) {
+            if (!isset($submitted[$gapid], $reference[$gapid])) {
+                continue;
+            }
+            $selected = (string) $submitted[$gapid];
+            $expected = (string) $reference[$gapid];
+            if (($equivalent[$selected] ?? $selected) === ($equivalent[$expected] ?? $expected)) {
                 $count++;
             }
         }
@@ -145,17 +151,20 @@ final class evaluator {
      * @param string[] $gaps gap ids
      * @param array $submitted gapid => tileid
      * @param array $reference gapid => tileid
+     * @param array $equivalent tileid => class key (see evaluate())
      * @return string CLASS_* constant
      */
-    public static function classify(array $gaps, array $submitted, array $reference): string {
-        if (self::count_correct($gaps, $submitted, $reference) === count($gaps)) {
+    public static function classify(array $gaps, array $submitted, array $reference, array $equivalent = []): string {
+        if (self::count_correct($gaps, $submitted, $reference, $equivalent) === count($gaps)) {
             return self::CLASS_CORRECT;
         }
         $chosen = [];
         $wanted = [];
         foreach ($gaps as $gapid) {
-            $chosen[] = (string) ($submitted[$gapid] ?? '');
-            $wanted[] = (string) ($reference[$gapid] ?? '');
+            $selected = (string) ($submitted[$gapid] ?? '');
+            $expected = (string) ($reference[$gapid] ?? '');
+            $chosen[] = (string) ($equivalent[$selected] ?? $selected);
+            $wanted[] = (string) ($equivalent[$expected] ?? $expected);
         }
         sort($chosen);
         sort($wanted);

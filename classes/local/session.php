@@ -251,11 +251,11 @@ class session {
             $sourceid = 0;
         }
 
-        if ($current) {
-            (new self($current->record, $instance, $cm, $context))->finish();
-        }
         if ($type === self::TYPE_FULL && !self::can_start_full($instance, $userid)) {
             throw new moodle_exception('nomoreattempts', 'mod_missingphrase');
+        }
+        if ($current) {
+            (new self($current->record, $instance, $cm, $context))->finish();
         }
 
         if (!empty($instance->shufflequestions)) {

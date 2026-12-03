@@ -687,10 +687,19 @@ final class questions {
                 // Only consistent rows are stored; validate_spec() reports the rest.
                 continue;
             }
-            $tilerow->id = $DB->insert_record('missingphrase_tile', $tilerow);
             $newtileids[] = $tile->tileid;
             $old = $oldtiles[$tile->tileid] ?? null;
-            self::apply_source($context, media::AREA_TILE, (int) $tilerow->id, $tile->audio, $old ? [media::AREA_TILE, (int) $old->id] : null);
+            if ($inplace && $old) {
+                // The same tile of the revision being changed: keep its row (and row id) and its file.
+                $tilerow->id = $old->id;
+                $DB->update_record('missingphrase_tile', $tilerow);
+                unset($oldtiles[$tile->tileid]);
+                $fallback = null;
+            } else {
+                $tilerow->id = $DB->insert_record('missingphrase_tile', $tilerow);
+                $fallback = $old ? [media::AREA_TILE, (int) $old->id] : null;
+            }
+            self::apply_source($context, media::AREA_TILE, (int) $tilerow->id, $tile->audio, $fallback);
         }
 
         // Alternative answers.
@@ -706,14 +715,22 @@ final class questions {
                 'answer' => json_encode((object) $alt->answer),
                 'sortorder' => $sortorder++,
             ];
-            $altrow->id = $DB->insert_record('missingphrase_alt', $altrow);
             $newanswerids[] = $alt->answerid;
             $old = $oldalts[$alt->answerid] ?? null;
-            self::apply_source($context, media::AREA_ALTFULL, (int) $altrow->id, $alt->fullaudio, $old ? [media::AREA_ALTFULL, (int) $old->id] : null);
+            if ($inplace && $old) {
+                $altrow->id = $old->id;
+                $DB->update_record('missingphrase_alt', $altrow);
+                unset($oldalts[$alt->answerid]);
+                $fallback = null;
+            } else {
+                $altrow->id = $DB->insert_record('missingphrase_alt', $altrow);
+                $fallback = $old ? [media::AREA_ALTFULL, (int) $old->id] : null;
+            }
+            self::apply_source($context, media::AREA_ALTFULL, (int) $altrow->id, $alt->fullaudio, $fallback);
         }
 
         if ($inplace) {
-            // The old rows of the revision changed in place go, with their files.
+            // The rows the revision changed in place no longer has go, with their files.
             self::delete_tiles_and_alts($context, $oldtiles, $oldalts);
         }
 
@@ -747,7 +764,13 @@ final class questions {
      * @param array|null $fallback [area, itemid] to copy from when $source is null
      * @return void
      */
-    private static function apply_source(context_module $context, string $area, int $itemid, ?array $source, ?array $fallback): void {
+    private static function apply_source(
+        context_module $context,
+        string $area,
+        int $itemid,
+        ?array $source,
+        ?array $fallback
+    ): void {
         if ($source === null || !empty($source['keep'])) {
             if ($fallback) {
                 media::copy($context, $fallback[0], $fallback[1], $area, $itemid);
@@ -877,7 +900,8 @@ final class questions {
         if ($publish && self::get_problems($context, $question)) {
             return false;
         }
-        $DB->set_field('missingphrase_question', 'status', $publish ? self::STATUS_PUBLISHED : self::STATUS_DRAFT, ['id' => $questionid]);
+        $status = $publish ? self::STATUS_PUBLISHED : self::STATUS_DRAFT;
+        $DB->set_field('missingphrase_question', 'status', $status, ['id' => $questionid]);
         $DB->set_field('missingphrase_question', 'timemodified', time(), ['id' => $questionid]);
         return true;
     }
@@ -1149,7 +1173,13 @@ final class questions {
         $number = 0;
         foreach (self::parse_sentence((string) $qrev->sentence)['segments'] as $segment) {
             if ($segment['type'] === 'gap') {
-                $segments[] = ['isgap' => true, 'istext' => false, 'gapid' => $segment['gapid'], 'number' => ++$number, 'text' => ''];
+                $segments[] = [
+                    'isgap' => true,
+                    'istext' => false,
+                    'gapid' => $segment['gapid'],
+                    'number' => ++$number,
+                    'text' => '',
+                ];
             } else {
                 $segments[] = ['isgap' => false, 'istext' => true, 'gapid' => '', 'number' => 0, 'text' => $segment['text']];
             }
@@ -1220,8 +1250,28 @@ final class questions {
             self::get_answer($qrev),
             self::get_alt_answers((int) $qrev->id),
             (float) $qrev->weight,
-            $scoring
+            $scoring,
+            self::get_equivalent_tiles((int) $qrev->id)
         );
+    }
+
+    /**
+     * Tiles that are interchangeable because they carry exactly the same label (a word repeated in the sentence).
+     *
+     * @param int $qrevid revision id
+     * @return array stable tileid => the first stable tileid with the same label
+     */
+    public static function get_equivalent_tiles(int $qrevid): array {
+        $first = [];
+        $result = [];
+        foreach (self::get_tiles($qrevid) as $tile) {
+            $label = (string) $tile->label;
+            if (!isset($first[$label])) {
+                $first[$label] = (string) $tile->tileid;
+            }
+            $result[(string) $tile->tileid] = $first[$label];
+        }
+        return $result;
     }
 
     /**

@@ -1,0 +1,118 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_missingphrase/report_filters
+
+    The report filters: a GET form, so a filtered report can be bookmarked, and the list of what every figure is
+    based on.
+
+    Context variables required for this template:
+    * action, hidden (list of name and value) - where the form goes
+    * from, to - dates (YYYY-MM-DD or empty)
+    * questions, revisions, sessiontypes, scopes, completions, groups - lists of value, label and selected
+    * hasrevisions, hascompletion, hasgroups - whether to show those selects
+    * clearurl - the report without filters
+    * active - list of plain-text descriptions of the filters in force
+    * isactive - whether any filter differs from the defaults
+
+    Example context (json):
+    {
+        "action": "https://example.com/mod/missingphrase/report.php",
+        "hidden": [{"name": "id", "value": "1"}, {"name": "mode", "value": "overview"}],
+        "from": "",
+        "to": "",
+        "questions": [{"value": 0, "label": "All questions", "selected": true}],
+        "hasrevisions": false,
+        "revisions": [],
+        "sessiontypes": [{"value": "full", "label": "Full attempts", "selected": true}],
+        "scopes": [{"value": "first", "label": "First exposure", "selected": true}],
+        "hascompletion": false,
+        "completions": [],
+        "hasgroups": false,
+        "groups": [],
+        "clearurl": "https://example.com/mod/missingphrase/report.php?id=1",
+        "active": ["Sessions: Full attempts", "Attempts: First exposure"],
+        "isactive": false
+    }
+}}
+<div class="missingphrase-report-filters card mb-3">
+    <div class="card-body">
+        <form method="get" action="{{action}}" class="d-flex flex-wrap gap-3 align-items-end">
+            {{#hidden}}
+            <input type="hidden" name="{{name}}" value="{{value}}">
+            {{/hidden}}
+            <div>
+                <label class="form-label" for="missingphrase-filter-from">{{#str}} report_from, mod_missingphrase {{/str}}</label>
+                <input type="date" class="form-control" id="missingphrase-filter-from" name="from" value="{{from}}">
+            </div>
+            <div>
+                <label class="form-label" for="missingphrase-filter-to">{{#str}} report_to, mod_missingphrase {{/str}}</label>
+                <input type="date" class="form-control" id="missingphrase-filter-to" name="to" value="{{to}}">
+            </div>
+            <div>
+                <label class="form-label" for="missingphrase-filter-question">{{#str}} report_question, mod_missingphrase {{/str}}</label>
+                <select class="form-select" id="missingphrase-filter-question" name="questionid">
+                    {{#questions}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/questions}}
+                </select>
+            </div>
+            {{#hasrevisions}}
+            <div>
+                <label class="form-label" for="missingphrase-filter-revision">{{#str}} report_revision, mod_missingphrase {{/str}}</label>
+                <select class="form-select" id="missingphrase-filter-revision" name="qrevid">
+                    {{#revisions}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/revisions}}
+                </select>
+            </div>
+            {{/hasrevisions}}
+            <div>
+                <label class="form-label" for="missingphrase-filter-stype">{{#str}} report_sessiontype, mod_missingphrase {{/str}}</label>
+                <select class="form-select" id="missingphrase-filter-stype" name="stype">
+                    {{#sessiontypes}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/sessiontypes}}
+                </select>
+            </div>
+            <div>
+                <label class="form-label" for="missingphrase-filter-scope">{{#str}} report_scope, mod_missingphrase {{/str}}</label>
+                <select class="form-select" id="missingphrase-filter-scope" name="scope">
+                    {{#scopes}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/scopes}}
+                </select>
+            </div>
+            {{#hascompletion}}
+            <div>
+                <label class="form-label" for="missingphrase-filter-completion">{{#str}} report_completion, mod_missingphrase {{/str}}</label>
+                <select class="form-select" id="missingphrase-filter-completion" name="completion">
+                    {{#completions}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/completions}}
+                </select>
+            </div>
+            {{/hascompletion}}
+            {{#hasgroups}}
+            <div>
+                <label class="form-label" for="missingphrase-filter-group">{{#str}} group, core {{/str}}</label>
+                <select class="form-select" id="missingphrase-filter-group" name="fgroup">
+                    {{#groups}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/groups}}
+                </select>
+            </div>
+            {{/hasgroups}}
+            <div>
+                <button type="submit" class="btn btn-primary">{{#str}} report_applyfilters, mod_missingphrase {{/str}}</button>
+                {{#isactive}}<a class="btn btn-secondary ms-2" href="{{clearurl}}">{{#str}} report_clearfilters, mod_missingphrase {{/str}}</a>{{/isactive}}
+            </div>
+        </form>
+        <p class="small text-muted mb-0 mt-3">
+            <span class="fw-bold">{{#str}} report_basedon, mod_missingphrase {{/str}}</span>
+            {{#active}}<span class="missingphrase-report-activefilter badge bg-secondary me-1">{{.}}</span>{{/active}}
+        </p>
+    </div>
+</div>

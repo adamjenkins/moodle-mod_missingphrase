@@ -36,8 +36,8 @@
  *       | MP1      | student1 | 001=g1:toa;002=g1:toa,g2:ki,g3:haere | 1 |
  *
  * "activity" is the activity's idnumber or name. Question columns: qid, title, sentence, tiles (comma-separated
- * labels, which are also the tile ids), answer ("g1:toa,g2:ki"), alts ("a2=g1:x,g2:y;a3=..."), weight, status (0 draft, 1 published),
- * hint, noaudio (comma-separated: prompt, full, tiles).
+ * labels, which are also the tile ids), answer ("g1:toa,g2:ki"), alts ("a2=g1:x,g2:y;a3=..."), weight,
+ * status (0 draft, 1 published), hint, noaudio (comma-separated: prompt, full, tiles).
  *
  * @package    mod_missingphrase
  * @category   test

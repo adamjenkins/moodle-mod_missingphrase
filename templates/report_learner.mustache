@@ -1,0 +1,129 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_missingphrase/report_learner
+
+    One learner's sessions: each submitted reconstruction with the correct sentence and the outcome of every gap,
+    questions not submitted listed as such (never scored), and audio play totals. Drafts are never shown.
+
+    Context variables required for this template:
+    * fullname, userid - the learner
+    * hassessions, sessions - list of: id, typelabel, statelabel, timestart, timefinish, submitted, omitted, hasomitted,
+      score, plays, candelete, deleteurl, slots (list of: number, qid, revnum, submitted, statuslabel, submittedsentence,
+      modelsentence, alternative, fullycorrect, gapscore, earned, timesubmitted, plays, gaps (list of: gapid,
+      selectedlabel, selectedtileid, expectedtext, correct)))
+    * candelete, deleteallurl - deleting every session of the learner
+
+    Example context (json):
+    {
+        "fullname": "Aroha Ngata",
+        "userid": 5,
+        "hassessions": true,
+        "candelete": true,
+        "deleteallurl": "https://example.com/mod/missingphrase/report.php?id=1&action=delete&userid=5",
+        "sessions": [
+            {"id": 3, "typelabel": "Full attempt 1", "statelabel": "Finished", "timestart": "3/12/26, 10:00",
+             "timefinish": "3/12/26, 10:05", "submitted": 1, "omitted": 0, "hasomitted": false, "score": "0.0%",
+             "plays": "Incomplete sentence 2, complete sentence 1, tiles 3", "candelete": true,
+             "deleteurl": "https://example.com/mod/missingphrase/report.php?id=1&action=delete&userid=5&attemptid=3",
+             "slots": [
+                {"number": 1, "qid": "001", "revnum": 1, "submitted": true, "statuslabel": "Submitted",
+                 "submittedsentence": "Ka haere au ki te hongi ānaianei.", "modelsentence": "Ka haere au ki te toa ānaianei.",
+                 "alternative": "", "fullycorrect": false, "gapscore": "0 of 1", "earned": "0 / 1",
+                 "timesubmitted": "3/12/26, 10:01", "plays": "Incomplete sentence 2, complete sentence 1, tiles 3",
+                 "gaps": [{"gapid": "g1", "selectedlabel": "hongi", "selectedtileid": "hongi", "expectedtext": "expected: toa", "correct": false}]}
+             ]}
+        ]
+    }
+}}
+<div class="missingphrase-report-learner">
+    <h3 class="h4">{{fullname}} <span class="small text-muted">({{#str}} report_userid, mod_missingphrase {{/str}} {{userid}})</span></h3>
+    {{^hassessions}}
+    <p class="alert alert-info">{{#str}} report_notattempted, mod_missingphrase {{/str}}</p>
+    {{/hassessions}}
+    {{#candelete}}
+    <p><a class="btn btn-outline-danger" href="{{deleteallurl}}">{{#str}} report_deleteall, mod_missingphrase {{/str}}</a></p>
+    {{/candelete}}
+    {{#sessions}}
+    <section class="card mb-3 missingphrase-report-session" aria-labelledby="missingphrase-session-{{id}}">
+        <div class="card-body">
+            <h4 class="h5" id="missingphrase-session-{{id}}">{{typelabel}} <span class="badge bg-secondary">{{statelabel}}</span></h4>
+            <p class="small mb-2">
+                {{#str}} report_sessionstarted, mod_missingphrase, {{timestart}} {{/str}}
+                {{#timefinish}}&middot; {{#str}} report_sessionfinished, mod_missingphrase, {{timefinish}} {{/str}}{{/timefinish}}
+                &middot; {{#str}} report_sessionsubmitted, mod_missingphrase, {{submitted}} {{/str}}
+                {{#hasomitted}}&middot; {{#str}} report_sessionomitted, mod_missingphrase, {{omitted}} {{/str}}{{/hasomitted}}
+                {{#score}}&middot; {{#str}} report_sessionscore, mod_missingphrase, {{score}} {{/str}}{{/score}}
+                &middot; {{plays}}
+            </p>
+            <div class="table-responsive">
+                <table class="table table-sm generaltable">
+                    <caption class="visually-hidden">{{typelabel}}</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">{{#str}} report_qid, mod_missingphrase {{/str}}</th>
+                            <th scope="col">{{#str}} report_status, mod_missingphrase {{/str}}</th>
+                            <th scope="col">{{#str}} report_reconstruction, mod_missingphrase {{/str}}</th>
+                            <th scope="col">{{#str}} report_modelsentence, mod_missingphrase {{/str}}</th>
+                            <th scope="col">{{#str}} report_gapoutcomes, mod_missingphrase {{/str}}</th>
+                            <th scope="col">{{#str}} report_points, mod_missingphrase {{/str}}</th>
+                            <th scope="col">{{#str}} report_submittedat, mod_missingphrase {{/str}}</th>
+                            <th scope="col">{{#str}} report_audioplays, mod_missingphrase {{/str}}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {{#slots}}
+                        <tr>
+                            <th scope="row">{{qid}} <span class="small text-muted">r{{revnum}}</span></th>
+                            <td>
+                                {{statuslabel}}
+                                {{#submitted}}
+                                {{#fullycorrect}}<span class="badge bg-success">{{#str}} report_correct, mod_missingphrase {{/str}}</span>{{/fullycorrect}}
+                                {{^fullycorrect}}<span class="badge bg-danger">{{#str}} report_incorrect, mod_missingphrase {{/str}}</span>{{/fullycorrect}}
+                                {{/submitted}}
+                            </td>
+                            <td>{{submittedsentence}}</td>
+                            <td>{{modelsentence}}{{#alternative}}<br><span class="small">{{alternative}}</span>{{/alternative}}</td>
+                            <td>
+                                {{#submitted}}
+                                <span class="d-block small">{{gapscore}}</span>
+                                <ul class="list-unstyled mb-0 small">
+                                    {{#gaps}}
+                                    <li>
+                                        {{gapid}}: {{selectedlabel}} ({{selectedtileid}})
+                                        {{#correct}}<span class="text-success">{{#str}} report_correct, mod_missingphrase {{/str}}</span>{{/correct}}
+                                        {{^correct}}<span class="text-danger">{{#str}} report_incorrect, mod_missingphrase {{/str}}</span> &middot; {{expectedtext}}{{/correct}}
+                                    </li>
+                                    {{/gaps}}
+                                </ul>
+                                {{/submitted}}
+                            </td>
+                            <td class="text-end">{{earned}}</td>
+                            <td>{{timesubmitted}}</td>
+                            <td class="small">{{plays}}</td>
+                        </tr>
+                        {{/slots}}
+                    </tbody>
+                </table>
+            </div>
+            {{#candelete}}
+            <a class="btn btn-sm btn-outline-danger" href="{{deleteurl}}">{{#str}} report_deletesession, mod_missingphrase {{/str}}</a>
+            {{/candelete}}
+        </div>
+    </section>
+    {{/sessions}}
+</div>

@@ -1,0 +1,148 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_missingphrase/player_question
+
+    One question (rendered by the JavaScript from questions::learner_data()): the optional mascot with its speech
+    bubble, the Play sentence button, the sentence with its gaps, the tile bank, Undo / Reset answer, the gap status,
+    Submit (and Skip), the feedback region and the note bar. It never contains the answer: the gaps start empty and
+    the JavaScript fills them from the learner's own choices.
+
+    Data attributes required for JS:
+    * data-region="question", "sentence", "tiles", "gapstatus", "feedback", "error", "editactions", "submitrow"
+    * data-action="playprompt", "selectgap" and "cleargap" (data-gapid), "choosetile" and "playtile" (data-tileid),
+      "undo", "reset", "submit", "skip"
+
+    Context variables required for this template:
+    * idprefix - prefix of DOM ids
+    * slot, number - slot (0-based) and number (1-based)
+    * readonly - a submitted question shown for review
+    * lang - language of the sentence and tiles, may be empty
+    * hasmascot, mascoturl, bubbletext - the mascot and its speech bubble text (plain)
+    * showinstructions, instructions - instructions shown above the sentence when there is no mascot
+    * title - question title (plain), may be empty
+    * hint - hint shown before submission (plain), may be empty
+    * hasprompt - whether there is an incomplete-sentence recording
+    * segments - list of {isgap, istext, gapid, number, text}
+    * tiles - list of {id, label, hasaudio}
+    * allowskip - show the Skip button
+
+    Example context (json):
+    {
+        "idprefix": "mod-missingphrase-12",
+        "slot": 0,
+        "number": 1,
+        "readonly": false,
+        "lang": "mi",
+        "hasmascot": false,
+        "mascoturl": "",
+        "bubbletext": "",
+        "showinstructions": true,
+        "instructions": "Listen and fill the missing word.",
+        "title": "",
+        "hint": "",
+        "hasprompt": true,
+        "segments": [
+            {"isgap": false, "istext": true, "gapid": "", "number": 0, "text": "Ka haere au ki te "},
+            {"isgap": true, "istext": false, "gapid": "g1", "number": 1, "text": ""},
+            {"isgap": false, "istext": true, "gapid": "", "number": 0, "text": " ānaianei."}
+        ],
+        "tiles": [
+            {"id": 31, "label": "hongi", "hasaudio": true},
+            {"id": 32, "label": "toa", "hasaudio": true}
+        ],
+        "allowskip": false
+    }
+}}
+<div class="missingphrase-question{{#readonly}} missingphrase-readonly{{/readonly}}{{#hasmascot}} missingphrase-withmascot{{/hasmascot}}"
+    data-region="question" data-slot="{{slot}}">
+    <div class="missingphrase-body">
+        {{#hasmascot}}
+            <div class="missingphrase-mascot" data-region="mascot">
+                <div class="missingphrase-bubble">{{bubbletext}}</div>
+                <img class="missingphrase-mascot-image" src="{{mascoturl}}" alt="" decoding="async">
+            </div>
+        {{/hasmascot}}
+        <div class="missingphrase-card">
+            {{#title}}
+                <h3 class="missingphrase-qtitle">{{title}}</h3>
+            {{/title}}
+            {{#showinstructions}}
+                <p class="missingphrase-instructions">{{instructions}}</p>
+            {{/showinstructions}}
+            {{#hasprompt}}
+                <div class="missingphrase-playrow">
+                    <button type="button" class="btn missingphrase-play" data-action="playprompt">
+                        <svg class="missingphrase-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M18 7a7 7 0 0 1 0 10"/></svg>
+                        <span>{{#str}} playsentence, mod_missingphrase {{/str}}</span>
+                    </button>
+                </div>
+            {{/hasprompt}}
+            <p class="missingphrase-sentence" data-region="sentence"{{#lang}} lang="{{lang}}"{{/lang}}>
+                {{#segments}}{{#istext}}<span class="missingphrase-text">{{text}}</span>{{/istext}}{{#isgap}}<span class="missingphrase-gapwrap" data-gapid="{{gapid}}"><button type="button" class="missingphrase-gap" data-action="selectgap" data-gapid="{{gapid}}" data-number="{{number}}" aria-pressed="false" aria-label="{{#str}} gapempty, mod_missingphrase, {{number}} {{/str}}"{{#readonly}} disabled{{/readonly}}><span class="missingphrase-gap-text" data-region="gaptext"></span><span class="missingphrase-gap-mark" data-region="gapmark" aria-hidden="true"></span></button><button type="button" class="missingphrase-gap-clear" data-action="cleargap" data-gapid="{{gapid}}" aria-label="{{#str}} cleargap, mod_missingphrase, {{number}} {{/str}}" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>{{/isgap}}{{/segments}}
+            </p>
+            {{^readonly}}
+                <p class="missingphrase-tapnote">{{#str}} tapnote, mod_missingphrase {{/str}}</p>
+            {{/readonly}}
+            {{#hint}}
+                <p class="missingphrase-hint"><span class="missingphrase-label">{{#str}} hintlabel, mod_missingphrase {{/str}}</span> {{hint}}</p>
+            {{/hint}}
+            <div class="missingphrase-tiles" data-region="tiles" role="group" aria-label="{{#str}} tilebank, mod_missingphrase {{/str}}"{{#lang}} lang="{{lang}}"{{/lang}}>
+                {{#tiles}}
+                    <div class="missingphrase-tile" data-tileid="{{id}}">
+                        {{#hasaudio}}
+                            <button type="button" class="missingphrase-tile-speaker" data-action="playtile" data-tileid="{{id}}" aria-label="{{#str}} listento, mod_missingphrase, {{label}} {{/str}}">
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M18 7a7 7 0 0 1 0 10"/></svg>
+                            </button>
+                        {{/hasaudio}}
+                        <button type="button" class="missingphrase-tile-main" data-action="choosetile" data-tileid="{{id}}" aria-pressed="false"{{#readonly}} disabled{{/readonly}}><span class="missingphrase-tile-label">{{label}}</span><span class="visually-hidden" data-region="tilestate"></span></button>
+                    </div>
+                {{/tiles}}
+            </div>
+            {{^readonly}}
+                <div class="missingphrase-editactions" data-region="editactions">
+                    <button type="button" class="btn missingphrase-secondary" data-action="undo" disabled>
+                        <svg class="missingphrase-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+                        <span>{{#str}} undo, mod_missingphrase {{/str}}</span>
+                    </button>
+                    <button type="button" class="btn missingphrase-secondary" data-action="reset" disabled>
+                        <svg class="missingphrase-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                        <span>{{#str}} resetanswer, mod_missingphrase {{/str}}</span>
+                    </button>
+                </div>
+                <p class="missingphrase-gapstatus" data-region="gapstatus"></p>
+                <div class="missingphrase-error alert alert-danger" data-region="error" role="alert" hidden></div>
+                <div class="missingphrase-submitrow" data-region="submitrow">
+                    <button type="button" class="btn missingphrase-submit" data-action="submit" disabled>
+                        <svg class="missingphrase-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>
+                        <span>{{#str}} submit, mod_missingphrase {{/str}}</span>
+                    </button>
+                    {{#allowskip}}
+                        <button type="button" class="btn missingphrase-secondary" data-action="skip">{{#str}} skipquestion, mod_missingphrase {{/str}}</button>
+                    {{/allowskip}}
+                </div>
+            {{/readonly}}
+            <div class="missingphrase-feedbackregion" data-region="feedback" hidden></div>
+        </div>
+    </div>
+    {{^readonly}}
+        <div class="missingphrase-note" data-region="note">
+            <svg class="missingphrase-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M18 7a7 7 0 0 1 0 10"/></svg>
+            <span>{{#str}} afternote, mod_missingphrase {{/str}}</span>
+        </div>
+    {{/readonly}}
+</div>

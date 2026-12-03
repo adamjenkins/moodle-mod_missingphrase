@@ -1,0 +1,362 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_missingphrase/import_review
+
+    Import review: the questions a package will create or update, for the teacher to check before anything is saved.
+    Each question shows its sentence with gaps, the gap-to-tile mapping, the tiles with players, both sentence
+    recordings, the reconstructed model sentence and its errors, warnings and remaining problems. Questions matched by
+    file name have inputs for the sentence, the tile labels and the mapping; "Update preview" shows the result.
+
+    Classes required for JS:
+    * none
+
+    Data attributes required for JS:
+    * none
+
+    Context variables required for this template:
+    * cmid, actionurl, backurl, sesskey, stageid, hasstage, mode, planhash, source, ismanifest, iseditable, modetext,
+      replace, summary, hasitems, total, publish, blocked, canconfirm, confirmlabel
+    * items - list of {index, number, qid, title, lang, line, statenew, stateupdate, stateconflict, editable, sentence,
+      segments [{isgap, number, gapid, text}], hassentence, gaps [{number, gapid, itemindex, hastile, tileid, tilelabel,
+      options [{value, label, selected}]}], hasgaps, tiles [{index, itemindex, tileid, label, notes, audiourl, filename,
+      inanswer, playlabel}], hastiles, prompturl, promptname, fullurl, fullname, modelsentence, alts [{answerid, sentence,
+      audiourl}], hasalts, errors, haserrors, warnings, haswarnings, problems, hasproblems}
+    * errors, haserrors, warnings, haswarnings ([{text}]), unused [{name}], hasunused, rejected [{name, reason}],
+      hasrejected
+
+    Example context (json):
+    {
+        "cmid": 12,
+        "actionurl": "https://example.com/mod/missingphrase/import.php",
+        "backurl": "https://example.com/mod/missingphrase/import.php?id=12",
+        "sesskey": "abc123",
+        "stageid": 456,
+        "hasstage": true,
+        "mode": "append",
+        "planhash": "0123456789abcdef",
+        "source": "The questions were read from questions.csv and tiles.csv.",
+        "ismanifest": true,
+        "iseditable": false,
+        "modetext": "The new questions are added after the 2 questions the activity has.",
+        "replace": false,
+        "summary": "New: 1. Updated: 0. Conflicts: 0.",
+        "hasitems": true,
+        "total": 1,
+        "publish": true,
+        "blocked": false,
+        "canconfirm": true,
+        "confirmlabel": "Import 1 question(s)",
+        "items": [{
+            "index": 0,
+            "number": 1,
+            "qid": "001",
+            "title": "",
+            "lang": "mi",
+            "line": 2,
+            "statenew": true,
+            "stateupdate": false,
+            "stateconflict": false,
+            "editable": false,
+            "sentence": "Ka haere au ki te {g1} ānaianei.",
+            "segments": [
+                {"isgap": false, "number": 0, "gapid": "", "text": "Ka haere au ki te "},
+                {"isgap": true, "number": 1, "gapid": "g1", "text": ""},
+                {"isgap": false, "number": 0, "gapid": "", "text": " ānaianei."}
+            ],
+            "hassentence": true,
+            "gaps": [{"number": 1, "gapid": "g1", "itemindex": 0, "hastile": true, "tileid": "toa", "tilelabel": "toa",
+                "options": [{"value": -1, "label": "No tile", "selected": false},
+                    {"value": 0, "label": "hongi (hongi)", "selected": false},
+                    {"value": 1, "label": "toa (toa)", "selected": true}]}],
+            "hasgaps": true,
+            "tiles": [
+                {"index": 0, "itemindex": 0, "tileid": "hongi", "label": "hongi", "notes": "",
+                    "audiourl": "https://example.com/draftfile.php/5/user/draft/456/audio/hongi.mp3", "filename": "hongi.mp3",
+                    "inanswer": false, "playlabel": "Play tile hongi of question 001"},
+                {"index": 1, "itemindex": 0, "tileid": "toa", "label": "toa", "notes": "",
+                    "audiourl": "https://example.com/draftfile.php/5/user/draft/456/audio/toa.mp3", "filename": "toa.mp3",
+                    "inanswer": true, "playlabel": "Play tile toa of question 001"}
+            ],
+            "hastiles": true,
+            "prompturl": "https://example.com/draftfile.php/5/user/draft/456/audio/001-prompt.mp3",
+            "promptname": "001-prompt.mp3",
+            "fullurl": "https://example.com/draftfile.php/5/user/draft/456/audio/full-toa.mp3",
+            "fullname": "full-toa.mp3",
+            "modelsentence": "Ka haere au ki te toa ānaianei.",
+            "alts": [],
+            "hasalts": false,
+            "errors": [],
+            "haserrors": false,
+            "warnings": [],
+            "haswarnings": false,
+            "problems": [],
+            "hasproblems": false
+        }],
+        "errors": [],
+        "haserrors": false,
+        "warnings": [{"text": "1 recording in the package is not used by any question."}],
+        "haswarnings": true,
+        "unused": [{"name": "audio/extra.mp3"}],
+        "hasunused": true,
+        "rejected": [{"name": "readme.txt", "reason": "Not an accepted recording or manifest file."}],
+        "hasrejected": true
+    }
+}}
+<div class="missingphrase-importreview">
+    {{#haserrors}}
+        <div class="alert alert-danger" role="alert">
+            <p class="fw-bold mb-1">{{#str}} importerrorsheading, mod_missingphrase {{/str}}</p>
+            <ul class="mb-0">
+                {{#errors}}<li class="text-break">{{text}}</li>{{/errors}}
+            </ul>
+        </div>
+    {{/haserrors}}
+    {{#haswarnings}}
+        <div class="alert alert-warning">
+            <ul class="mb-0">
+                {{#warnings}}<li class="text-break">{{text}}</li>{{/warnings}}
+            </ul>
+        </div>
+    {{/haswarnings}}
+    {{#source}}<p>{{source}}</p>{{/source}}
+    {{#hasitems}}
+        <p class="{{#replace}}alert alert-warning{{/replace}}">{{modetext}}</p>
+        <p>{{summary}}</p>
+    {{/hasitems}}
+
+    <form method="post" action="{{actionurl}}">
+        <input type="hidden" name="id" value="{{cmid}}">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <input type="hidden" name="stage" value="{{stageid}}">
+        <input type="hidden" name="importmode" value="{{mode}}">
+        <input type="hidden" name="planhash" value="{{planhash}}">
+        <input type="hidden" name="step" value="confirm">
+
+        {{#items}}
+            <section class="card mb-3 missingphrase-importitem" aria-labelledby="missingphrase-importitem-{{index}}">
+                <div class="card-body">
+                    <h3 class="h5 card-title" id="missingphrase-importitem-{{index}}">
+                        {{#str}} importquestionheading, mod_missingphrase, {{qid}} {{/str}}
+                        {{#statenew}}<span class="badge bg-success ms-2">{{#str}} importstatenew, mod_missingphrase {{/str}}</span>{{/statenew}}
+                        {{#stateupdate}}<span class="badge bg-info text-dark ms-2">{{#str}} importstateupdate, mod_missingphrase {{/str}}</span>{{/stateupdate}}
+                        {{#stateconflict}}<span class="badge bg-danger ms-2">{{#str}} importstateconflict, mod_missingphrase {{/str}}</span>{{/stateconflict}}
+                    </h3>
+                    {{#title}}<p class="mb-1">{{title}}</p>{{/title}}
+                    {{#line}}<p class="small text-muted mb-2">{{#str}} importline, mod_missingphrase, {{line}} {{/str}}</p>{{/line}}
+
+                    {{#haserrors}}
+                        <div class="alert alert-danger py-2" role="alert">
+                            <ul class="mb-0">{{#errors}}<li class="text-break">{{text}}</li>{{/errors}}</ul>
+                        </div>
+                    {{/haserrors}}
+                    {{#haswarnings}}
+                        <div class="alert alert-warning py-2">
+                            <ul class="mb-0">{{#warnings}}<li class="text-break">{{text}}</li>{{/warnings}}</ul>
+                        </div>
+                    {{/haswarnings}}
+                    {{#hasproblems}}
+                        <div class="alert alert-info py-2">
+                            <p class="mb-1">{{#str}} importproblemsdraft, mod_missingphrase {{/str}}</p>
+                            <ul class="mb-0">{{#problems}}<li class="text-break">{{text}}</li>{{/problems}}</ul>
+                        </div>
+                    {{/hasproblems}}
+
+                    {{#editable}}
+                        <div class="mb-3">
+                            <label class="form-label" for="missingphrase-sentence-{{index}}">
+                                {{#str}} importsentencefor, mod_missingphrase, {{qid}} {{/str}}
+                            </label>
+                            <input type="text" class="form-control" name="sentence_{{index}}" id="missingphrase-sentence-{{index}}"
+                                value="{{sentence}}" aria-describedby="missingphrase-sentencehelp-{{index}}">
+                            <div class="form-text" id="missingphrase-sentencehelp-{{index}}">
+                                {{#str}} importsentencehelp, mod_missingphrase {{/str}}
+                            </div>
+                        </div>
+                    {{/editable}}
+                    {{#hassentence}}
+                        <p class="mb-2">
+                            <span class="fw-bold">{{#str}} sentencetemplate, mod_missingphrase {{/str}}:</span>
+                            <span {{#lang}}lang="{{lang}}"{{/lang}}>{{#segments}}{{#isgap}}<span class="badge bg-secondary missingphrase-gapmarker">{{#str}} gapn, mod_missingphrase, {{number}} {{/str}}</span>{{/isgap}}{{^isgap}}{{text}}{{/isgap}}{{/segments}}</span>
+                        </p>
+                    {{/hassentence}}
+
+                    <div class="row">
+                        <div class="col-md-6 mb-2">
+                            <span class="fw-bold">{{#str}} promptaudio, mod_missingphrase {{/str}}:</span>
+                            {{#prompturl}}
+                                <div class="small text-break">{{promptname}}</div>
+                                <audio controls preload="none" src="{{prompturl}}" class="mw-100"
+                                    aria-label="{{#str}} importplayprompt, mod_missingphrase, {{qid}} {{/str}}"></audio>
+                            {{/prompturl}}
+                            {{^prompturl}}<span class="badge bg-warning text-dark">{{#str}} importnorecording, mod_missingphrase {{/str}}</span>{{/prompturl}}
+                        </div>
+                        <div class="col-md-6 mb-2">
+                            <span class="fw-bold">{{#str}} fullaudio, mod_missingphrase {{/str}}:</span>
+                            {{#fullurl}}
+                                <div class="small text-break">{{fullname}}</div>
+                                <audio controls preload="none" src="{{fullurl}}" class="mw-100"
+                                    aria-label="{{#str}} importplayfull, mod_missingphrase, {{qid}} {{/str}}"></audio>
+                            {{/fullurl}}
+                            {{^fullurl}}<span class="badge bg-warning text-dark">{{#str}} importnorecording, mod_missingphrase {{/str}}</span>{{/fullurl}}
+                        </div>
+                    </div>
+
+                    {{#hasgaps}}
+                        <table class="table table-sm generaltable missingphrase-importmapping">
+                            <caption>{{#str}} importmappingcaption, mod_missingphrase, {{qid}} {{/str}}</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">{{#str}} gap, mod_missingphrase {{/str}}</th>
+                                    <th scope="col">{{#str}} correcttile, mod_missingphrase {{/str}}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {{#gaps}}
+                                    <tr>
+                                        <th scope="row">{{#str}} gapn, mod_missingphrase, {{number}} {{/str}} <span class="text-muted">({{gapid}})</span></th>
+                                        <td>
+                                            {{#editable}}
+                                                <label class="visually-hidden" for="missingphrase-map-{{itemindex}}-{{gapid}}">
+                                                    {{#str}} importtileforgap, mod_missingphrase, {{number}} {{/str}}
+                                                </label>
+                                                <select class="form-select" name="map_{{itemindex}}_{{gapid}}" id="missingphrase-map-{{itemindex}}-{{gapid}}">
+                                                    {{#options}}
+                                                        <option value="{{value}}" {{#selected}}selected{{/selected}}>{{label}}</option>
+                                                    {{/options}}
+                                                </select>
+                                            {{/editable}}
+                                            {{^editable}}
+                                                {{#hastile}}{{tilelabel}} <span class="text-muted">({{tileid}})</span>{{/hastile}}
+                                                {{^hastile}}<span class="badge bg-warning text-dark">{{#str}} importnotile, mod_missingphrase {{/str}}</span>{{/hastile}}
+                                            {{/editable}}
+                                        </td>
+                                    </tr>
+                                {{/gaps}}
+                            </tbody>
+                        </table>
+                    {{/hasgaps}}
+
+                    {{#hastiles}}
+                        <table class="table table-sm generaltable missingphrase-importtiles">
+                            <caption>{{#str}} importtilescaption, mod_missingphrase, {{qid}} {{/str}}</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">{{#str}} tileid, mod_missingphrase {{/str}}</th>
+                                    <th scope="col">{{#str}} tilelabel, mod_missingphrase {{/str}}</th>
+                                    <th scope="col">{{#str}} tileaudiocol, mod_missingphrase {{/str}}</th>
+                                    <th scope="col">{{#str}} importinanswer, mod_missingphrase {{/str}}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {{#tiles}}
+                                    <tr>
+                                        <th scope="row" class="text-break">{{tileid}}</th>
+                                        <td>
+                                            {{#editable}}
+                                                <label class="visually-hidden" for="missingphrase-label-{{itemindex}}-{{index}}">
+                                                    {{#str}} importlabelfor, mod_missingphrase, {{tileid}} {{/str}}
+                                                </label>
+                                                <input type="text" class="form-control" name="label_{{itemindex}}_{{index}}"
+                                                    id="missingphrase-label-{{itemindex}}-{{index}}" value="{{label}}">
+                                            {{/editable}}
+                                            {{^editable}}{{label}}{{/editable}}
+                                            {{#notes}}<div class="small text-muted">{{notes}}</div>{{/notes}}
+                                        </td>
+                                        <td>
+                                            {{#audiourl}}
+                                                <div class="small text-break">{{filename}}</div>
+                                                <audio controls preload="none" src="{{audiourl}}" class="mw-100" aria-label="{{playlabel}}"></audio>
+                                            {{/audiourl}}
+                                            {{^audiourl}}<span class="badge bg-warning text-dark">{{#str}} importnorecording, mod_missingphrase {{/str}}</span>{{/audiourl}}
+                                        </td>
+                                        <td>
+                                            {{#inanswer}}{{#str}} yes, core {{/str}}{{/inanswer}}
+                                            {{^inanswer}}{{#str}} importdistractor, mod_missingphrase {{/str}}{{/inanswer}}
+                                        </td>
+                                    </tr>
+                                {{/tiles}}
+                            </tbody>
+                        </table>
+                    {{/hastiles}}
+
+                    <p class="mb-2">
+                        <span class="fw-bold">{{#str}} modelsentence, mod_missingphrase {{/str}}:</span>
+                        <span {{#lang}}lang="{{lang}}"{{/lang}}>{{modelsentence}}</span>
+                    </p>
+                    {{#hasalts}}
+                        <p class="fw-bold mb-1">{{#str}} altanswers, mod_missingphrase {{/str}}</p>
+                        <ul>
+                            {{#alts}}
+                                <li>
+                                    <span class="text-muted">{{answerid}}:</span> <span {{#lang}}lang="{{lang}}"{{/lang}}>{{sentence}}</span>
+                                    {{#audiourl}}<audio controls preload="none" src="{{audiourl}}" class="mw-100 d-block"
+                                        aria-label="{{#str}} importplayalt, mod_missingphrase, {{answerid}} {{/str}}"></audio>{{/audiourl}}
+                                </li>
+                            {{/alts}}
+                        </ul>
+                    {{/hasalts}}
+                </div>
+            </section>
+        {{/items}}
+
+        {{#hasunused}}
+            <h3 class="h5">{{#str}} importunused, mod_missingphrase {{/str}}</h3>
+            <ul>{{#unused}}<li class="text-break">{{name}}</li>{{/unused}}</ul>
+        {{/hasunused}}
+        {{#hasrejected}}
+            <h3 class="h5">{{#str}} importrejected, mod_missingphrase {{/str}}</h3>
+            <ul>{{#rejected}}<li class="text-break">{{name}}: {{reason}}</li>{{/rejected}}</ul>
+        {{/hasrejected}}
+
+        {{#canconfirm}}
+            {{#ismanifest}}
+                <div class="form-check mb-3">
+                    <input type="hidden" name="publish" value="0">
+                    <input class="form-check-input" type="checkbox" name="publish" value="1" id="missingphrase-importpublish"
+                        {{#publish}}checked{{/publish}}>
+                    <label class="form-check-label" for="missingphrase-importpublish">
+                        {{#str}} importpublish, mod_missingphrase {{/str}}
+                    </label>
+                </div>
+            {{/ismanifest}}
+            {{^ismanifest}}
+                <p>{{#str}} importdraftsnote, mod_missingphrase {{/str}}</p>
+            {{/ismanifest}}
+        {{/canconfirm}}
+        {{#blocked}}
+            {{#hasitems}}<p class="text-danger">{{#str}} importblocked, mod_missingphrase {{/str}}</p>{{/hasitems}}
+        {{/blocked}}
+
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            {{#hasstage}}
+                {{#iseditable}}
+                    <button type="submit" class="btn btn-secondary" name="updatepreview" value="1">
+                        {{#str}} importupdatepreview, mod_missingphrase {{/str}}
+                    </button>
+                {{/iseditable}}
+                {{#canconfirm}}
+                    <button type="submit" class="btn btn-primary" name="confirmimport" value="1">{{confirmlabel}}</button>
+                {{/canconfirm}}
+                <button type="submit" class="btn btn-secondary" name="cancelimport" value="1">{{#str}} cancel, core {{/str}}</button>
+            {{/hasstage}}
+            {{^hasstage}}
+                <a class="btn btn-secondary" href="{{backurl}}">{{#str}} importtryagain, mod_missingphrase {{/str}}</a>
+            {{/hasstage}}
+        </div>
+    </form>
+</div>

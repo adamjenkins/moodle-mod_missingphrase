@@ -75,7 +75,12 @@ class mod_missingphrase_mod_form extends moodleform_mod {
         $mform->setDefault('feedbackpause', $defaults['feedbackpause']);
         $mform->hideIf('feedbackpause', 'autoadvance', 'eq', 0);
 
-        $mform->addElement('select', 'showhint', get_string('showhint', 'mod_missingphrase'), instance_settings::get_hint_choices());
+        $mform->addElement(
+            'select',
+            'showhint',
+            get_string('showhint', 'mod_missingphrase'),
+            instance_settings::get_hint_choices()
+        );
         $mform->addHelpButton('showhint', 'showhint', 'mod_missingphrase');
         $mform->setDefault('showhint', $defaults['showhint']);
 
@@ -101,7 +106,12 @@ class mod_missingphrase_mod_form extends moodleform_mod {
         // Grading: the standard grade element ("None" = ungraded), then the scoring and attempt rules.
         $this->standard_grading_coursemodule_elements();
         $mform->setDefault('grade', 0);
-        $mform->addElement('select', 'scoring', get_string('scoring', 'mod_missingphrase'), instance_settings::get_scoring_choices());
+        $mform->addElement(
+            'select',
+            'scoring',
+            get_string('scoring', 'mod_missingphrase'),
+            instance_settings::get_scoring_choices()
+        );
         $mform->addHelpButton('scoring', 'scoring', 'mod_missingphrase');
         $mform->setDefault('scoring', $defaults['scoring']);
         $mform->addElement(

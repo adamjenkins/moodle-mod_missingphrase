@@ -1,0 +1,41 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template mod_missingphrase/report_definitions
+
+    How every figure in the reports is defined, as a footnote below each report.
+
+    Context variables required for this template:
+    * items - list of term and definition (plain text)
+
+    Example context (json):
+    {
+        "items": [
+            {"term": "Submitted response", "definition": "One answer accepted by the server for a question in a session."}
+        ]
+    }
+}}
+<details class="missingphrase-report-definitions mt-4">
+    <summary class="fw-bold">{{#str}} report_definitions, mod_missingphrase {{/str}}</summary>
+    <dl class="mt-2">
+        {{#items}}
+        <dt>{{term}}</dt>
+        <dd>{{definition}}</dd>
+        {{/items}}
+    </dl>
+    <p class="small text-muted">{{#str}} report_interpretationnote, mod_missingphrase {{/str}}</p>
+</details>
