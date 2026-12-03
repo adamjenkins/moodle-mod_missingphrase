@@ -31,7 +31,8 @@
     Context variables required for this template:
     * cmid, actionurl, backurl, sesskey, stageid, hasstage, mode, planhash, source, ismanifest, iseditable, modetext,
       replace, summary, hasitems, total, publish, blocked, canconfirm, confirmlabel
-    * items - list of {index, number, qid, title, lang, line, statenew, stateupdate, stateconflict, editable, sentence,
+    * items - list of {index, number, qid, title, lang, line, statenew, stateupdate, stateconflict, statusdraft,
+      statuspublished, outcome, editable, sentence,
       segments [{isgap, number, gapid, text}], hassentence, gaps [{number, gapid, itemindex, hastile, tileid, tilelabel,
       options [{value, label, selected}]}], hasgaps, tiles [{index, itemindex, tileid, label, notes, audiourl, filename,
       inanswer, playlabel}], hastiles, prompturl, promptname, fullurl, fullname, modelsentence, alts [{answerid, sentence,
@@ -71,6 +72,9 @@
             "statenew": true,
             "stateupdate": false,
             "stateconflict": false,
+            "statusdraft": false,
+            "statuspublished": true,
+            "outcome": "Will be published if \"Publish the questions that have no problems\" is ticked below, otherwise saved as a draft.",
             "editable": false,
             "sentence": "Ka haere au ki te {g1} ānaianei.",
             "segments": [
@@ -155,7 +159,10 @@
                         {{#statenew}}<span class="badge bg-success ms-2">{{#str}} importstatenew, mod_missingphrase {{/str}}</span>{{/statenew}}
                         {{#stateupdate}}<span class="badge bg-info text-white ms-2">{{#str}} importstateupdate, mod_missingphrase {{/str}}</span>{{/stateupdate}}
                         {{#stateconflict}}<span class="badge bg-danger ms-2">{{#str}} importstateconflict, mod_missingphrase {{/str}}</span>{{/stateconflict}}
+                        {{#statusdraft}}<span class="badge bg-secondary text-dark ms-2">{{#str}} importstatusdraft, mod_missingphrase {{/str}}</span>{{/statusdraft}}
+                        {{#statuspublished}}<span class="badge bg-success ms-2">{{#str}} importstatuspublished, mod_missingphrase {{/str}}</span>{{/statuspublished}}
                     </h3>
+                    {{#outcome}}<p class="mb-1 missingphrase-importoutcome">{{outcome}}</p>{{/outcome}}
                     {{#title}}<p class="mb-1">{{title}}</p>{{/title}}
                     {{#line}}<p class="small text-muted mb-2">{{#str}} importline, mod_missingphrase, {{line}} {{/str}}</p>{{/line}}
 

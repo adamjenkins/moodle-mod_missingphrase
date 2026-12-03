@@ -24,11 +24,12 @@ use renderer_base;
 /**
  * Import review screen (template mod_missingphrase/import_review).
  *
- * Per question: the id, status (new, update, conflict), the sentence with its gaps, the explicit gap-to-tile mapping,
- * the tiles with players, the incomplete and complete recordings, the reconstructed model sentence, and row-specific
- * errors, warnings and remaining problems. File-name matched questions get inputs for the sentence, tile labels and
- * mapping. Recordings are served from the teacher's own stage draft area (draftfile.php). Text is plain; the template
- * escapes it.
+ * Per question: the id, state (new, update, conflict), the status it will be saved with (draft or published, from
+ * the package's status column, the file-name match and the Publish box), the sentence with its gaps, the explicit
+ * gap-to-tile mapping, the tiles with players, the incomplete and complete recordings, the reconstructed model sentence,
+ * and row-specific errors, warnings and remaining problems. File-name matched questions get inputs for the sentence,
+ * tile labels and mapping. Recordings are served from the teacher's own stage draft area (draftfile.php). Text is
+ * plain; the template escapes it.
  *
  * @package    mod_missingphrase
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
@@ -176,6 +177,18 @@ class import_review implements \renderable, \templatable {
                 ];
             }
             $problems = questions::problem_messages($item['problems'] ?? []);
+            // The status the question gets, given the package's status column and the Publish box (importer::apply()).
+            $pkgstatus = $item['status'] ?? null;
+            $isdraft = $item['editable'] || $pkgstatus === questions::STATUS_DRAFT;
+            if ($item['editable']) {
+                $outcome = get_string('importoutcome_filenames', 'mod_missingphrase');
+            } else if ($pkgstatus === questions::STATUS_DRAFT) {
+                $outcome = get_string('importoutcome_draft', 'mod_missingphrase');
+            } else if ($problems) {
+                $outcome = get_string('importoutcome_problems', 'mod_missingphrase');
+            } else {
+                $outcome = get_string('importoutcome_publish', 'mod_missingphrase');
+            }
             $items[] = [
                 'index' => $i,
                 'number' => $number,
@@ -186,6 +199,9 @@ class import_review implements \renderable, \templatable {
                 'statenew' => $state === 'new',
                 'stateupdate' => $state === 'update',
                 'stateconflict' => $state === 'conflict',
+                'statusdraft' => $isdraft,
+                'statuspublished' => !$isdraft && $pkgstatus === questions::STATUS_PUBLISHED,
+                'outcome' => $state === 'conflict' || !empty($item['errors']) ? '' : $outcome,
                 'editable' => (bool) $item['editable'],
                 'sentence' => $item['sentence'],
                 'segments' => $segments,

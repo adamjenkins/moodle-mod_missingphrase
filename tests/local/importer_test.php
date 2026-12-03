@@ -157,6 +157,63 @@ final class importer_test extends \advanced_testcase {
     }
 
     /**
+     * The review page shows each question's status from the package and what the import will do with it.
+     */
+    public function test_review_shows_the_package_status_and_the_outcome(): void {
+        global $CFG, $PAGE;
+        $this->resetAfterTest();
+        $source = new \ZipArchive();
+        $this->assertTrue($source->open($CFG->dirroot . '/mod/missingphrase/tests/fixtures/import_manifest.zip'));
+        $entries = [];
+        for ($i = 0; $i < $source->numFiles; $i++) {
+            $entries[$source->getNameIndex($i)] = $source->getFromIndex($i);
+        }
+        $source->close();
+        $lines = preg_split('/\r?\n/', rtrim($entries['questions.csv'], "\r\n"));
+        $lines[0] .= ',status';
+        $lines[1] .= ',published';
+        $lines[2] .= ',draft';
+        $entries['questions.csv'] = implode("\r\n", $lines) . "\r\n";
+
+        [$instance] = $this->setup_activity();
+        $mode = importer::MODE_APPEND;
+        $staged = importer::stage($this->upload(['set.zip' => $this->make_zip($entries)]));
+        $plan = importer::build_plan($staged['stageid']);
+        $hash = importer::plan_hash($plan, $staged['stageid']);
+        $plan = importer::check_plan(importer::apply_choices($plan, []), $instance, $mode, $staged['stageid']);
+        $this->assertFalse($plan['blocked']);
+        $review = new import_review((int) $instance->cmid, $staged['stageid'], $mode, $plan, $hash, [], true, 0);
+        $output = $PAGE->get_renderer('core');
+        $context = $review->export_for_template($output);
+
+        [$published, $draft] = $context['items'];
+        $this->assertTrue($published['statuspublished']);
+        $this->assertFalse($published['statusdraft']);
+        $this->assertSame(get_string('importoutcome_publish', 'mod_missingphrase'), $published['outcome']);
+        $this->assertTrue($draft['statusdraft']);
+        $this->assertFalse($draft['statuspublished']);
+        $this->assertSame(get_string('importoutcome_draft', 'mod_missingphrase'), $draft['outcome']);
+
+        $html = $output->render_from_template('mod_missingphrase/import_review', $context);
+        $this->assertStringContainsString(s(get_string('importoutcome_draft', 'mod_missingphrase')), $html);
+        $this->assertStringContainsString(s(get_string('importoutcome_publish', 'mod_missingphrase')), $html);
+        $this->assertStringContainsString(get_string('importstatusdraft', 'mod_missingphrase') . '</span>', $html);
+        $this->assertStringContainsString(get_string('importstatuspublished', 'mod_missingphrase') . '</span>', $html);
+        $this->assertStringNotContainsString('[[', $html);
+
+        // File-name matches are drafts, whatever the box says.
+        $staged = importer::stage($this->upload(['names.zip' => $this->fixture('import_filenames.zip')]));
+        $plan = importer::build_plan($staged['stageid']);
+        $hash = importer::plan_hash($plan, $staged['stageid']);
+        $plan = importer::check_plan(importer::apply_choices($plan, []), $instance, $mode, $staged['stageid']);
+        $review = new import_review((int) $instance->cmid, $staged['stageid'], $mode, $plan, $hash, [], true, 0);
+        foreach ($review->export_for_template($output)['items'] as $item) {
+            $this->assertTrue($item['statusdraft']);
+            $this->assertSame(get_string('importoutcome_filenames', 'mod_missingphrase'), $item['outcome']);
+        }
+    }
+
+    /**
      * The codes of a list of messages.
      *
      * @param array $messages messages

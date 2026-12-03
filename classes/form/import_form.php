@@ -61,7 +61,8 @@ class import_form extends \moodleform {
             'static',
             'importintro',
             '',
-            \html_writer::tag('p', s($intro)) . \html_writer::tag('p', $template)
+            \html_writer::tag('p', s($intro)) . \html_writer::tag('p', $template . '<br>' .
+                \html_writer::span(get_string('importtemplatenote', 'mod_missingphrase'), 'small text-muted'))
         );
 
         $types = array_merge(['.zip', '.csv', '.json'], media::accepted_types(media::AREA_TILE));
