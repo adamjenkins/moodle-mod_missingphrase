@@ -1,0 +1,20 @@
+# camp listing manifest — descriptive content for your plugin's page.
+# Edit freely and commit; camp ingests this file at each tagged release.
+# Schema: https://camp-registry.org/schema/listing.schema.json
+name: mod_missingphrase
+summary: 'Listening practice with gaps: learners hear a sentence with words left out, then tap word tiles, each with its own recording, to fill the gaps.'
+description: |
+  Learners read a sentence with one or more gaps, listen to a recording of the
+  sentence with the words left out, and tap word tiles to fill the gaps. After
+  they submit, the server marks the answer and they see and hear the complete
+  sentence. There is no drag and drop, so it works with a keyboard, a mouse or a
+  touch screen.
+
+  It can be ungraded or graded, with whole-sentence or partial credit. Questions
+  can be imported from a ZIP or CSV file. Reports show results by question, gap
+  and learner. It works in any language and needs no external services.
+labels:
+  # Required disclosure labels — pick all that apply (RFC §4.7):
+  #   fully-free | freemium | paid-service | external-account
+  #   donation-supported | commercial-support-available
+  - fully-free

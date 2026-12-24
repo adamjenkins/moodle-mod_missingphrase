@@ -78,7 +78,7 @@ grading, the attempt limit, revision practice, the learner summary and the masco
 ## Import format
 
 Upload a ZIP file holding `questions.csv`, `tiles.csv`, optionally `accepted_answers.csv` and
-`manifest.json`, and the recordings (MP3, M4A, OGG or WAV). Files are UTF-8 CSV with a header
+`manifest.json`, and the recordings (MP3, M4A, OGG or WAV; an MP4 file with sound and no picture counts as M4A). Files are UTF-8 CSV with a header
 row; macrons and other Unicode text are kept. Question, tile, gap and answer ids use only
 letters, digits, `-` and `_` (at most 30 characters) and are read as text, so `001` keeps its
 leading zeros. A mapping such as `g1:haere|g2:ki|g3:toa` lists each gap with its tile; `:` and

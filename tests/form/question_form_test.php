@@ -32,6 +32,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
  * @covers     \mod_missingphrase\form\question_form
  */
 #[CoversClass(question_form::class)]
+#[CoversClass(media::class)]
+#[CoversClass(\mod_missingphrase\local\mp4::class)]
 final class question_form_test extends \advanced_testcase {
     /**
      * A draft area of the current user holding one file.
@@ -154,5 +156,77 @@ final class question_form_test extends \advanced_testcase {
         $png = $this->getDataGenerator()->get_plugin_generator('mod_missingphrase')->get_png();
         $this->assertFalse(media::check_draft(media::AREA_PROMPT, $this->draft($png, 'clip.mp3')));
         $this->assertNull(media::check_draft(media::AREA_PROMPT, file_get_unused_draft_itemid()));
+    }
+
+    /**
+     * An MP4 box.
+     *
+     * @param string $type four-character type
+     * @param string $content what is in it
+     * @return string
+     */
+    private static function box(string $type, string $content = ''): string {
+        return pack('N', strlen($content) + 8) . $type . $content;
+    }
+
+    /**
+     * A small MP4 file with one track per handler type, its sound data before its tracks as phone recorders write it.
+     *
+     * @param string $brand major brand
+     * @param string[] $handlers handler types: soun, vide
+     * @return string
+     */
+    private static function mp4_file(string $brand, array $handlers): string {
+        $tracks = '';
+        foreach ($handlers as $handler) {
+            $hdlr = self::box('hdlr', str_repeat("\0", 8) . $handler . str_repeat("\0", 13));
+            $tracks .= self::box('trak', self::box('tkhd', str_repeat("\0", 84))
+                . self::box('mdia', self::box('mdhd', str_repeat("\0", 24)) . $hdlr));
+        }
+        // The data box gives its length in 64 bits.
+        $data = str_repeat('x', 40);
+        return self::box('ftyp', $brand . "\0\0\2\0isommp42") . pack('N', 1) . 'mdat' . pack('J', strlen($data) + 16) . $data
+            . self::box('moov', self::box('mvhd', str_repeat("\0", 100)) . $tracks);
+    }
+
+    /**
+     * Videos and phone photos are refused as recordings; a sound-only MP4 is accepted whatever its brand.
+     *
+     * @return void
+     */
+    public function test_an_mp4_draft_is_a_recording_only_without_pictures(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $refused = [
+            'video' => self::mp4_file('isom', ['vide', 'soun']),
+            'mp42 video' => self::mp4_file('mp42', ['soun', 'vide']),
+            'photo' => self::mp4_file('heic', []),
+            'cut short' => substr(self::mp4_file('isom', ['soun']), 0, -10),
+        ];
+        foreach ($refused as $name => $content) {
+            $this->assertFalse(media::check_draft(media::AREA_PROMPT, $this->draft($content, 'clip.m4a')), $name);
+        }
+        foreach (['M4A ', 'isom', 'iso2', 'iso5', 'mp41', 'mp42', '3gp4'] as $brand) {
+            $draftid = $this->draft(self::mp4_file($brand, ['soun']), 'clip.m4a');
+            $this->assertTrue(media::check_draft(media::AREA_PROMPT, $draftid), $brand);
+        }
+    }
+
+    /**
+     * A video is refused when a recording is saved too; a sound-only file of the same brand is saved.
+     *
+     * @return void
+     */
+    public function test_a_video_is_not_saved_as_a_recording(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course(['summary' => '']);
+        $instance = $this->getDataGenerator()->create_module('missingphrase', ['course' => $course->id]);
+        $context = context_module::instance($instance->cmid);
+        $file = media::save_from_string($context, media::AREA_PROMPT, 1, self::mp4_file('isom', ['soun']));
+        $this->assertSame('prompt.m4a', $file->get_filename());
+        $this->expectException(\moodle_exception::class);
+        $this->expectExceptionMessage(get_string('invalidmediafile', 'mod_missingphrase'));
+        media::save_from_string($context, media::AREA_PROMPT, 1, self::mp4_file('isom', ['vide', 'soun']));
     }
 }

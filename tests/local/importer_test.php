@@ -157,6 +157,28 @@ final class importer_test extends \advanced_testcase {
     }
 
     /**
+     * A video named like a recording is left out of an import, in a ZIP and as a loose file.
+     *
+     * @return void
+     */
+    public function test_a_video_is_not_staged_as_a_recording(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $box = fn(string $type, string $content): string => pack('N', strlen($content) + 8) . $type . $content;
+        $file = fn(string $handler): string => $box('ftyp', "isom\0\0\2\0")
+            . $box('moov', $box('trak', $box('mdia', $box('hdlr', str_repeat("\0", 8) . $handler . str_repeat("\0", 13)))));
+        $staged = importer::stage($this->upload([
+            'loose.m4a' => $file('vide'),
+            'voice.m4a' => $file('soun'),
+            'package.zip' => $this->make_zip(['zipped.m4a' => $file('vide'), 'zippedvoice.m4a' => $file('soun')]),
+        ]));
+        $this->assertSame([], $staged['errors']);
+        $names = array_column($staged['rejected'], 'name');
+        sort($names);
+        $this->assertSame(['loose.m4a', 'zipped.m4a'], $names);
+    }
+
+    /**
      * The review page shows each question's status from the package and what the import will do with it.
      */
     public function test_review_shows_the_package_status_and_the_outcome(): void {

@@ -390,11 +390,15 @@ final class importer {
             }
         } else {
             if ($source instanceof stored_file) {
-                $head = media::read_head($source);
+                $type = media::sniff_stored_file($source);
             } else {
-                $head = (string) file_get_contents($source, false, null, 0, 16);
+                $handle = fopen($source, 'rb');
+                $type = $handle ? media::sniff_handle($handle, $size) : null;
+                if ($handle) {
+                    fclose($handle);
+                }
             }
-            if (!media::type_allowed(media::AREA_TILE, media::sniff_type($head))) {
+            if (!media::type_allowed(media::AREA_TILE, $type)) {
                 $state->rejected[] = ['name' => $relpath, 'code' => 'importrejected_type'];
                 return;
             }

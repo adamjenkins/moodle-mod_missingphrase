@@ -1,0 +1,20 @@
+{
+    "name": "adamjenkins/moodle-mod_missingphrase",
+    "description": "Listening practice for Moodle: learners fill the gaps in a sentence with word tiles that each have a recording.",
+    "type": "moodle-mod",
+    "license": "GPL-3.0-or-later",
+    "authors": [
+        {
+            "name": "Adam Jenkins",
+            "email": "adam@wisecat.net"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/adamjenkins/moodle-mod_missingphrase/issues",
+        "source": "https://github.com/adamjenkins/moodle-mod_missingphrase"
+    },
+    "require": {
+        "moodle/moodle": ">=5.2 <5.4",
+        "moodle/composer-installer": "^1.0"
+    }
+}
